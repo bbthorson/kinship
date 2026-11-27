@@ -35,8 +35,16 @@ NSIDs only through `packages/core/src/nsid.ts`, so a rename touches that file an
 - Whether the 100-member limit is per call or per space.
 - Sync-service method names, credential lifetime, cursor format (decision 0002). Where it runs
   (Durable Object vs. container) depends on the SDK.
+- Can a member-space member write records into the space from their own repo? If yes, a pair
+  is one shared space; if no, two bilateral spaces (decision 0004). `packages/pair` works either way.
 - Space URI format: expected to move from `at://<authority>/space/…` to `at:space/<authority>/…`.
   Store `{ authority, type, skey }`, not URI strings.
+
+### Pairs (decision 0004)
+A general primitive for two people sharing, prompted by a household-ledger idea. Undecided: its
+namespace (`app.pair.*` is a working name), whether it ships inside Kinship or on its own, and
+how pairing invites travel without Kinship's broker (QR or link holding the space ref). Parked:
+counter ops (contributions to a goal) and propose/confirm commitments.
 
 ### Space count
 One space per channel plus one per context means a two-bundle grant is perhaps 4–6 spaces per
