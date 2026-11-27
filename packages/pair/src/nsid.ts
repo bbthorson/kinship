@@ -9,4 +9,6 @@ export const PAIR_NSID = {
   link: `${PAIR_NS}.link`,
   object: `${PAIR_NS}.object`,
   patch: `${PAIR_NS}.patch`,
+  seal: `${PAIR_NS}.seal`,
+  unseal: `${PAIR_NS}.unseal`,
 } as const;

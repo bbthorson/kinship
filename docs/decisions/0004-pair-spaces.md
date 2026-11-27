@@ -86,6 +86,16 @@ one of the pair, or whose `pairId` belongs to another pair, are ignored. A patch
 hasn't arrived yet is kept as an orphan, not an error. `archived` is a register too, so an
 object can be un-archived. Roots are never deleted, only archived.
 
+## Sealed answers
+
+`pair.seal { pairId, target, slot?, digest }` commits to an answer. `pair.unseal { pairId, seal,
+value, salt }` reveals it, once both partners have sealed (`src/seal.ts`). The digest is SHA-256
+over canonical JSON of the pair, author, target, slot, answer and a 16-byte salt. Binding the
+author stops a partner copying the other's seal and then "revealing" the same answer. The earliest
+seal per author wins, so an answer can't be changed after sealing. Clients hold back the
+partner's answer until their own seal exists. This is plain commit-reveal: everything is visible
+once revealed. Revealing only matches needs private set intersection, which is parked.
+
 Parked: counters (point contributions to a goal) and propose/confirm commitments. Both fit as
 new patch ops later. Last-writer-wins is wrong for counters, so they will need their own op.
 

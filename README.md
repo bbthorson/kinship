@@ -11,6 +11,7 @@ The product spec is [`docs/prd.md`](docs/prd.md); what it leaves open is
 | `lexicons/` | 1. Card lexicons | Record lexicons drafted; space-type lexicons wait for the beta |
 | `packages/dunbar` | 4. Dunbar Daemon | Built: rings and caps, garden walk, and replaceable scoring algorithms (half-life, cadence) |
 | `packages/pair` | (outside the PRD) | Pairs: two people sharing on Spaces. Pairing handshake and state, and shared objects folded from both partners' patches. Imports nothing else from Kinship. Decision 0004 |
+| `apps/cards` | (outside the PRD) | Between Us: a card game for couples to get to know each other, built on `packages/pair`. Runs on a dev transport until the Spaces beta |
 | `packages/core` | shared | Grant Ledger (reference-counted revocation), invite schemas, sealed vCards, the NSID map |
 | `apps/broker` | 3. Edge Broker | Hono Worker on D1: capped invites, approval queue, revocation, the one-time sealed-vCard page, atproto service-auth sign-in |
 | (not started) | Space sync | Live updates via a space sync service: `docs/decisions/0002-space-sync.md` |
@@ -24,6 +25,7 @@ Node 22 and npm 12 (`packageManager` pins 12.2.1; npm 10 cannot install this tre
 npm install
 npm test            # vitest, every workspace
 npm run typecheck
+npm run dev -w @kinship/cards  # Between Us on a dev transport; open ?as=alice and ?as=bob
 npm run dev:broker  # wrangler dev; DEV_AUTH=true in apps/broker/.dev.vars trusts an x-dev-did header instead of service auth
 ```
 
