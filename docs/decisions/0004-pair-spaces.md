@@ -96,3 +96,11 @@ new patch ops later. Last-writer-wins is wrong for counters, so they will need t
 - Confidentiality. v1 is the Spaces access perimeter, in plaintext. Records should be shaped so
   they can be sealed with a pair key later.
 - The fetch layer and OAuth scopes. They wait on the beta SDK.
+- **Several pairs per couple** (from `docs/pairs-use-cases.md`). Co-parenting must outlive a
+  romantic pair, so the same two people may need several pairs scoped by purpose, each dissolved
+  on its own. That would move the link into its own space type, shared by every app, while each
+  app keeps its data in its own space type for per-app consent.
+- **Safety under coercive control** (same doc). `forbidden` currently produces `dissolved`, which
+  tells the other partner the moment access is revoked. Decide whether leaving should be able to
+  look like `stale`. Also decide on no activity signals, an always-visible list of what is
+  shared, and honest wording about cached copies.
