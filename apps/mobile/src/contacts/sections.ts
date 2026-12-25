@@ -22,7 +22,7 @@ export function toSections(index: readonly IndexedContact[]): Section[] {
   }
   const favourites = index.filter((i) => i.contact.isFavourite).map((i) => i.contact);
   return [
-    ...(favourites.length > 0 ? [{ title: 'Favourites', data: favourites }] : []),
+    ...(favourites.length > 0 ? [{ title: 'Favorites', data: favourites }] : []),
     ...[...letters].map(([title, data]) => ({ title, data })),
     ...(rest.length > 0 ? [{ title: '#', data: rest }] : []),
   ];

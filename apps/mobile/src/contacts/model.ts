@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { emailKey, samePhone, uniqueBy } from './duplicates';
 
 /**
  * What Android's contacts database gives us, validated. Every value a person
@@ -57,7 +58,22 @@ export function parseSummaries(rows: readonly unknown[]): { contacts: ContactSum
   return { contacts, unreadable: rows.length - contacts.length };
 }
 
+const sameFields = (a: { id: string }, b: { id: string }): boolean => JSON.stringify({ ...a, id: '' }) === JSON.stringify({ ...b, id: '' });
+
 export function parseDetail(id: string, row: unknown): ContactDetail | null {
   const r = DetailRow.safeParse(typeof row === 'object' && row !== null ? { ...row, id } : row);
-  return r.success ? { ...r.data, displayName: displayName(r.data) } : null;
+  if (!r.success) return null;
+  const c = r.data;
+  return {
+    ...c,
+    displayName: displayName(c),
+    // Android joins one person's entries from every account, so details repeat.
+    phones: uniqueBy(c.phones, (a, b) => samePhone(a.number ?? '', b.number ?? '')),
+    emails: uniqueBy(c.emails, (a, b) => emailKey(a.address ?? '') === emailKey(b.address ?? '')),
+    addresses: uniqueBy(c.addresses, (a, b) => sameFields(a, b)),
+    dates: uniqueBy(c.dates, (a, b) => sameFields(a, b)),
+    relations: uniqueBy(c.relations, (a, b) => sameFields(a, b)),
+    urlAddresses: uniqueBy(c.urlAddresses, (a, b) => a.url === b.url),
+    extraNames: uniqueBy(c.extraNames, (a, b) => a.name === b.name),
+  };
 }

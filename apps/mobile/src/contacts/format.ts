@@ -16,8 +16,11 @@ export function webUrl(url: string): string | null {
   return /^[a-z][a-z0-9+.-]*:/i.test(url) ? null : `https://${url}`;
 }
 
-const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
-export const formatDate = (d: ContactDate): string => `${d.day} ${MONTHS[d.month - 1]}${d.year ? ` ${d.year}` : ''}`;
+/** In the phone's own date style. UTC, so the day never shifts with the time zone. */
+export function formatDate(d: ContactDate, locale?: string): string {
+  const date = new Date(Date.UTC(d.year ?? 2000, d.month - 1, d.day)); // 2000 is a leap year, so 29 February works
+  return date.toLocaleDateString(locale, { timeZone: 'UTC', month: 'long', day: 'numeric', ...(d.year ? { year: 'numeric' } : {}) });
+}
 
 export function formatAddress(a: ContactDetail['addresses'][number]): string {
   return [a.street, [a.city, a.region, a.postcode].filter(Boolean).join(' '), a.country].filter(Boolean).join('\n');
