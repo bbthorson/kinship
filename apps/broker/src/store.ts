@@ -28,8 +28,10 @@ export interface BrokerStore {
   /** Increment uses iff unexpired and under cap. Returns the invite on success, null otherwise. */
   consumeInvite(tokenHash: string, now: number): Promise<Invite | null>;
   allow(issuerDid: string, spaceRefs: string[], allowedDid: string, now: number): Promise<void>;
-  /** Also drops the recipient's watches on those spaces, in the same transaction. */
-  disallow(issuerDid: string, spaceRefs: string[], allowedDid: string): Promise<void>;
+  /** Also drops the recipient's watches on those spaces and records the revocation, in the same transaction. */
+  disallow(issuerDid: string, spaceRefs: string[], allowedDid: string, now: number): Promise<void>;
+  /** Whether the issuer revoked any of these spaces from `did` at or after `since`. */
+  revokedSince(issuerDid: string, spaceRefs: string[], did: string, since: number): Promise<boolean>;
   isAllowed(issuerDid: string, spaceRef: string, did: string): Promise<boolean>;
   putPending(req: PendingRequest): Promise<void>;
   getPending(id: string): Promise<PendingRequest | null>;
@@ -52,6 +54,7 @@ export interface BrokerStore {
 export class MemoryStore implements BrokerStore {
   private invites = new Map<string, Invite>();
   private allowed = new Set<string>();
+  private revoked = new Map<string, number>();
   private pending = new Map<string, PendingRequest>();
   private vcfs = new Map<string, SealedVcf>();
   private watches: (Watch & { changedAt: number | null })[] = [];
@@ -66,9 +69,15 @@ export class MemoryStore implements BrokerStore {
     return { ...inv };
   }
   async allow(i: string, refs: string[], d: string) { for (const r of refs) this.allowed.add(this.key(i, r, d)); }
-  async disallow(i: string, refs: string[], d: string) {
-    for (const r of refs) this.allowed.delete(this.key(i, r, d));
+  async disallow(i: string, refs: string[], d: string, now: number) {
+    for (const r of refs) {
+      this.allowed.delete(this.key(i, r, d));
+      this.revoked.set(this.key(i, r, d), now);
+    }
     this.watches = this.watches.filter((w) => !(w.recipientDid === d && refs.includes(w.spaceRef)));
+  }
+  async revokedSince(i: string, refs: string[], d: string, since: number) {
+    return refs.some((r) => (this.revoked.get(this.key(i, r, d)) ?? -1) >= since);
   }
   async isAllowed(i: string, r: string, d: string) { return this.allowed.has(this.key(i, r, d)); }
   async putPending(req: PendingRequest) { this.pending.set(req.id, { ...req }); }

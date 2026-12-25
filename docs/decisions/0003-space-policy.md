@@ -27,6 +27,9 @@ to these spaces and the PDS never asks about the issuer.
   minutes by default and 60 at most, so UI copy shouldn't promise an instant cut-off. After that the PDS
   tells them `SpaceNotFound`, which the client should read as "no longer shared".
 
+Revoking also stops that person redeeming any earlier auto link that includes a revoked space. A link made
+afterwards works, since the issuer chose to share again, and a manual link still asks the issuer.
+
 All channel and context spaces use this one policy, because a space can belong to an auto and a manual
 bundle at once.
 
@@ -49,7 +52,5 @@ can switch a space to `memberspace` and add its members, and existing links keep
 
 ## Still open
 
-- Someone who was revoked can redeem the same multi-use auto link again while it's live. Revoking
-  should probably block that DID for the issuer's open invites.
 - The phone has no way to list who is on the allowlist. It needs one for a "who can see this" screen,
   and to move to member spaces.

@@ -85,7 +85,8 @@ export function createApp(deps: AppDeps) {
     }
     const token = newToken();
     const tokenHash = await hashToken(token);
-    const invite: Invite = { ...rest, issuerDid: c.get('did'), expiresAt: now() + ttlSeconds * 1000, uses: 0 };
+    const createdAt = now();
+    const invite: Invite = { ...rest, issuerDid: c.get('did'), createdAt, expiresAt: createdAt + ttlSeconds * 1000, uses: 0 };
     await deps.store.putInvite(tokenHash, invite);
     if (sealedVcf) await deps.store.putSealedVcf(tokenHash, sealedVcf);
     // The client appends `#k=<vcf key>` itself; the broker never sees the key.
@@ -131,6 +132,12 @@ export function createApp(deps: AppDeps) {
     const peek = await deps.store.getInvite(tokenHash);
     if (!peek) return fail(c, 404, 'invite not found', 'NOT_FOUND');
     if (peek.issuerDid === requesterDid) return fail(c, 409, 'cannot redeem your own invite', 'SELF_REDEEM');
+    // A revoked recipient can't let themselves back in with a link from before the
+    // revocation. They see the same answer as for a spent link. A newer link
+    // works, and a manual one still goes to the issuer to decide.
+    if (peek.approvalMode === 'auto' && (await deps.store.revokedSince(peek.issuerDid, peek.spaceRefs, requesterDid, peek.createdAt))) {
+      return fail(c, 410, 'invite expired or used up', 'INVITE_SPENT');
+    }
     const inv = await deps.store.consumeInvite(tokenHash, now());
     if (!inv) return fail(c, 410, 'invite expired or used up', 'INVITE_SPENT');
 
@@ -168,7 +175,7 @@ export function createApp(deps: AppDeps) {
       .object({ did: DidSchema, spaceRefs: z.array(ShareableSpaceRefSchema).min(1).max(32) })
       .safeParse(await c.req.json().catch(() => null));
     if (!body.success) return fail(c, 400, body.error.message, 'INVALID_INPUT');
-    await deps.store.disallow(c.get('did'), body.data.spaceRefs, body.data.did);
+    await deps.store.disallow(c.get('did'), body.data.spaceRefs, body.data.did, now());
     return ok(c, { revoked: body.data.spaceRefs });
   });
 

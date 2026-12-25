@@ -1,4 +1,4 @@
-import { type Invite, InviteSchema, type SealedVcf, SealedVcfSchema, type SpaceChange, SpaceChangeSchema } from '@kinship/core';
+import { type Invite, InviteSchema, MAX_INVITE_TTL_S, type SealedVcf, SealedVcfSchema, type SpaceChange, SpaceChangeSchema } from '@kinship/core';
 import { z } from 'zod';
 import type { BrokerStore, PendingRequest, Watch } from './store';
 
@@ -8,6 +8,7 @@ const InviteRow = z.object({
   space_refs: z.string(),
   max_uses: z.number(),
   uses: z.number(),
+  created_at: z.number(),
   expires_at: z.number(),
   approval_mode: z.string(),
   allow_vcf_fallback: z.number(),
@@ -36,6 +37,7 @@ function toInvite(row: unknown): Invite {
     spaceRefs: refs(r.space_refs),
     maxUses: r.max_uses,
     uses: r.uses,
+    createdAt: r.created_at,
     expiresAt: r.expires_at,
     approvalMode: r.approval_mode,
     allowVcfFallback: r.allow_vcf_fallback === 1,
@@ -61,10 +63,10 @@ export class D1Store implements BrokerStore {
   async putInvite(h: string, i: Invite) {
     await this.db
       .prepare(
-        `INSERT INTO invites (token_hash, issuer_did, bundle_id, space_refs, max_uses, uses, expires_at, approval_mode, allow_vcf_fallback)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        `INSERT INTO invites (token_hash, issuer_did, bundle_id, space_refs, max_uses, uses, created_at, expires_at, approval_mode, allow_vcf_fallback)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       )
-      .bind(h, i.issuerDid, i.bundleId, JSON.stringify(i.spaceRefs), i.maxUses, i.uses, i.expiresAt, i.approvalMode, i.allowVcfFallback ? 1 : 0)
+      .bind(h, i.issuerDid, i.bundleId, JSON.stringify(i.spaceRefs), i.maxUses, i.uses, i.createdAt, i.expiresAt, i.approvalMode, i.allowVcfFallback ? 1 : 0)
       .run();
   }
 
@@ -91,14 +93,37 @@ export class D1Store implements BrokerStore {
     );
   }
 
-  async disallow(i: string, spaceRefs: string[], d: string) {
+  async disallow(i: string, spaceRefs: string[], d: string, now: number) {
     if (spaceRefs.length === 0) return;
     await this.db.batch(
       spaceRefs.flatMap((r) => [
         this.db.prepare('DELETE FROM allowlist WHERE issuer_did = ? AND space_ref = ? AND allowed_did = ?').bind(i, r, d),
         this.db.prepare('DELETE FROM space_watches WHERE space_ref = ? AND recipient_did = ?').bind(r, d),
+        this.db
+          .prepare(
+            `INSERT INTO revocations (issuer_did, space_ref, revoked_did, revoked_at) VALUES (?, ?, ?, ?)
+             ON CONFLICT (issuer_did, space_ref, revoked_did) DO UPDATE SET revoked_at = excluded.revoked_at`,
+          )
+          .bind(i, r, d, now),
       ]),
     );
+  }
+
+  async revokedSince(i: string, spaceRefs: string[], d: string, since: number) {
+    if (spaceRefs.length === 0) return false;
+    const row = await this.db
+      .prepare(
+        `SELECT 1 AS ok FROM revocations
+         WHERE issuer_did = ? AND revoked_did = ? AND revoked_at >= ? AND space_ref IN (${spaceRefs.map(() => '?').join(', ')}) LIMIT 1`,
+      )
+      .bind(i, d, since, ...spaceRefs)
+      .first();
+    return row !== null;
+  }
+
+  /** Called from the scheduled handler. Every invite a swept revocation could block has expired. */
+  async sweepRevocations(now: number) {
+    await this.db.prepare('DELETE FROM revocations WHERE revoked_at < ?').bind(now - MAX_INVITE_TTL_S * 1000).run();
   }
 
   async isAllowed(i: string, r: string, d: string) {

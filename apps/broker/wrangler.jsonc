@@ -3,7 +3,8 @@
   // never a phone number, address or note (PRD § 4).
   "name": "kinship-broker",
   "main": "src/worker.ts",
-  "compatibility_date": "2026-11-01",
+  // No later than the pinned wrangler's runtime supports, or `wrangler dev` won't start.
+  "compatibility_date": "2026-10-13",
   "compatibility_flags": ["nodejs_compat"],
   "d1_databases": [
     // database_id is filled in once `wrangler d1 create kinship-broker` has run.
@@ -15,6 +16,6 @@
     // A did:web must match the host that serves /.well-known/did.json.
     "BROKER_DID": "did:web:kinship.app"
   },
-  // Sweeps expired service-auth token ids.
+  // Sweeps expired service-auth token ids and old revocations.
   "triggers": { "crons": ["17 * * * *"] }
 }

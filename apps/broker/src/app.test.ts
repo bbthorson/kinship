@@ -76,6 +76,42 @@ describe('broker', () => {
     expect(await store.isAllowed(ALICE, CELL, BOB)).toBe(true);
   });
 
+  describe('a revoked recipient', () => {
+    async function revoked(over: Record<string, unknown> = {}, spaceRefs = [CELL, RUGBY]) {
+      const s = setup();
+      const token = await s.invite({ maxUses: 2, ...over });
+      await s.call(`/i/${token}/redeem`, BOB, {});
+      s.clock.t += 1000;
+      await s.call('/api/v1/revocations', ALICE, { did: BOB, spaceRefs });
+      s.clock.t += 1000;
+      return { ...s, token };
+    }
+
+    it('cannot get back in with the same link, and does not use it up trying', async () => {
+      const { call, store, token } = await revoked();
+      expect((await call(`/i/${token}/redeem`, BOB, {})).status).toBe(410);
+      expect(await store.isAllowed(ALICE, CELL, BOB)).toBe(false);
+      expect((await call(`/i/${token}/redeem`, CAROL, {})).status).toBe(200);
+    });
+
+    it('is refused when only one of the link\'s spaces was revoked', async () => {
+      const { call, store, token } = await revoked({}, [RUGBY]);
+      expect((await call(`/i/${token}/redeem`, BOB, {})).status).toBe(410);
+      expect(await store.isAllowed(ALICE, CELL, BOB)).toBe(true);
+    });
+
+    it('can use a link made after the revocation', async () => {
+      const { call, invite, store } = await revoked();
+      expect((await call(`/i/${await invite()}/redeem`, BOB, {})).status).toBe(200);
+      expect(await store.isAllowed(ALICE, CELL, BOB)).toBe(true);
+    });
+
+    it('can still ask through a manual link', async () => {
+      const { call, token } = await revoked({ approvalMode: 'manual' });
+      expect((await call(`/i/${token}/redeem`, BOB, {})).status).toBe(202);
+    });
+  });
+
   it('public preview never reveals space refs', async () => {
     const { call, invite } = setup();
     const body = JSON.stringify(await (await call(`/i/${await invite()}`, null)).json());
