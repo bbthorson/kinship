@@ -2,6 +2,7 @@ import { Link, useRouter } from 'expo-router';
 import { useMemo } from 'react';
 import { Pressable, ScrollView, ToastAndroid, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useAccount } from '../accounts/provider';
 import { uniqueBy } from '../contacts/duplicates';
 import { capitalize, mainNumber, smsUrl, telUrl } from '../contacts/format';
 import type { ContactSummary } from '../contacts/model';
@@ -143,6 +144,7 @@ function Home({ index, datesSkipped }: ReadyContacts) {
   }, [index]);
 
   const { state: journal, notNow } = useJournal();
+  const { account } = useAccount();
   const hello = journal.status === 'ready' ? journal.journal.suggestions.slice(0, MAX_SUGGESTIONS) : [];
 
   const heading = { fontSize: 17, fontWeight: '600' } as const;
@@ -183,6 +185,12 @@ function Home({ index, datesSkipped }: ReadyContacts) {
             ))}
           </View>
         ) : null}
+        <Link href="/accounts" asChild>
+          <Pressable accessibilityRole="button" style={{ minHeight: 56, justifyContent: 'center', borderTopWidth: 1, borderTopColor: t.line, paddingTop: 16, marginBottom: -8 }}>
+            <Text style={{ fontWeight: '600' }}>Bluesky</Text>
+            <Text style={{ color: t.muted, fontSize: 15 }}>{account.status === 'signed-in' ? `Signed in as @${account.handle}` : 'Find the accounts of people you know'}</Text>
+          </Pressable>
+        </Link>
         <Link href="/backup" asChild>
           <Pressable accessibilityRole="button" style={{ minHeight: 56, justifyContent: 'center', borderTopWidth: 1, borderTopColor: t.line, paddingTop: 16 }}>
             <Text style={{ fontWeight: '600' }}>Backup</Text>

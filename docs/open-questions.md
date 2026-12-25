@@ -70,6 +70,12 @@ caller's `#atproto` key from PLC or host-level `did:web`, bound to a method by `
 - Only `Multikey` verification methods are read. Legacy `EcdsaSecp256k1VerificationKey2019`
   documents are refused, not half-supported.
 
+### Find Friends from another app
+Read from Bluesky's source and lexicons on 2026-12-25, decision 0007. `bsky.social` accepted a pushed
+authorization request for our client and `rpc:app.bsky.contact.getMatches`. Still to confirm with a real account:
+- That `getMatches` answers an app other than Bluesky's own.
+- Whether people you already follow are left out of it. They are left out of `matchesCount`.
+
 ### Vault key recovery
 Backup files use a generated 24-character recovery code (decision 0005). Whether the synced vault uses the
 same code is still open. A recovery phrase as the floor. Passkey PRF wrapping needs PRF support from both platforms' passkey

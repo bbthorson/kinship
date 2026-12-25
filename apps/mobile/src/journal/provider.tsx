@@ -1,4 +1,4 @@
-import { createRecoveryCode, createTidClock, normalizeRecoveryCode, type VaultContact } from '@kinship/core';
+import { createRecoveryCode, createTidClock, type LinkedAccount, normalizeRecoveryCode, type VaultContact } from '@kinship/core';
 import type { InteractionKind, Ring } from '@kinship/dunbar';
 import * as Crypto from 'expo-crypto';
 import { createContext, type ReactNode, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
@@ -14,6 +14,7 @@ interface Saved extends JournalData {
   unreadable: number;
   lastBackupAt: number | undefined;
   recoveryCode: string;
+  dismissedAccounts: string[];
 }
 
 type State = { status: 'loading' } | { status: 'error'; keyLost: boolean } | ({ status: 'ready'; journal: Journal } & Saved);
@@ -27,6 +28,9 @@ interface JournalValue {
   /** False when the ring is full and nobody was named to move out. */
   setRing: (contact: Reachable, ring: Ring, moveOut?: string) => Promise<boolean>;
   setNext: (contact: Reachable, next: string) => Promise<void>;
+  /** Links a contact to an account, or unlinks it. */
+  setAccount: (contact: Reachable, account: LinkedAccount | undefined) => Promise<void>;
+  dismissAccount: (did: string) => Promise<void>;
   notNow: (personId: string) => Promise<void>;
   backUp: (to: 'app' | 'folder') => Promise<boolean>;
   restore: (code: string) => Promise<RestoreResult>;
@@ -55,7 +59,7 @@ async function readAll(store: JournalStore): Promise<Saved> {
     recoveryCode = createRecoveryCode(Crypto.getRandomBytes);
     await store.setRecoveryCode(recoveryCode);
   }
-  return { ...(await store.load()), lastBackupAt: await store.lastBackupAt(), recoveryCode };
+  return { ...(await store.load()), lastBackupAt: await store.lastBackupAt(), recoveryCode, dismissedAccounts: await store.dismissedAccounts() };
 }
 
 const newestTid = (data: JournalData) => [...data.events, ...data.otherEvents].reduce((max, e) => (e.tid > max ? e.tid : max), '');
@@ -142,6 +146,14 @@ export function JournalProvider({ children }: { children: ReactNode }) {
       const person: VaultContact = { id: Crypto.randomUUID(), ...detailsOf(contact), createdAt: now, updatedAt: now };
       return { id: person.id, added: [person] };
     };
+    const setDetail = async (contact: Reachable, value: Partial<VaultContact>, cleared: Partial<VaultContact>) => {
+      await change((j, now, before) => {
+        const { id, added } = personFor(j, contact, now);
+        // Contacts merged on the phone can each have had one. This replaces them all.
+        const same = [...before.people, ...added].filter((p) => (j.matches.canonical.get(p.id) ?? p.id) === id);
+        return { people: same.map((p) => ({ ...p, ...(p.id === id ? value : cleared), updatedAt: now })) };
+      });
+    };
     return {
       logTalk: async (contact: Reachable, kind: InteractionKind) => {
         await change((j, now) => {
@@ -160,14 +172,14 @@ export function JournalProvider({ children }: { children: ReactNode }) {
           const plan = planRing(j.relationships, id, ring, now, moveOut);
           return plan.ok ? { people: added, events: plan.events } : null;
         }),
-      setNext: async (contact: Reachable, next: string) => {
-        await change((j, now, before) => {
-          const { id, added } = personFor(j, contact, now);
-          // Contacts merged on the phone can each have had a note. This replaces them all.
-          const same = [...before.people, ...added].filter((p) => (j.matches.canonical.get(p.id) ?? p.id) === id);
-          return { people: same.map((p) => ({ ...p, next: p.id === id ? next.trim() || undefined : undefined, updatedAt: now })) };
-        });
-      },
+      setNext: (contact: Reachable, next: string) => setDetail(contact, { next: next.trim() || undefined }, { next: undefined }),
+      setAccount: (contact: Reachable, account: LinkedAccount | undefined) => setDetail(contact, { account }, { account: undefined }),
+      dismissAccount: (did: string) =>
+        inTurn(async ({ store, saved: before }) => {
+          const dismissedAccounts = [...new Set([...before.dismissedAccounts, did])];
+          await store.setDismissedAccounts(dismissedAccounts);
+          publish({ ...before, dismissedAccounts });
+        }),
       notNow: async (personId: string) => {
         await change((_, now) => ({ events: planSnooze(personId, now) }));
       },

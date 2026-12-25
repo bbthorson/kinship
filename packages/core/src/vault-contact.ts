@@ -1,4 +1,9 @@
 import { z } from 'zod';
+import { DidSchema } from './invite';
+
+/** Someone's AT Protocol account. The DID is permanent; the handle can change and is for display. */
+export const LinkedAccountSchema = z.object({ did: DidSchema, handle: z.string().max(253) });
+export type LinkedAccount = z.infer<typeof LinkedAccountSchema>;
 
 /**
  * Plaintext of `app.kinship.vault.contact`: what Kinship itself knows about a
@@ -15,6 +20,8 @@ export const VaultContactSchema = z.object({
   emails: z.array(z.string()).default([]),
   /** A private note: what to ask about next time. */
   next: z.string().max(2000).optional(),
+  /** Confirmed by the user, never by Kinship on its own. */
+  account: LinkedAccountSchema.optional(),
   createdAt: z.number().int(),
   updatedAt: z.number().int(),
 });

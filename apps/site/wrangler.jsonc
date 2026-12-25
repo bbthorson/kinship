@@ -1,0 +1,10 @@
+{
+  // The public page that identifies Kinship to AT Protocol sign-in (decision 0007). Stores and logs nothing.
+  "name": "kinship-site",
+  "main": "src/worker.js",
+  "compatibility_date": "2026-10-13",
+  "rules": [{ "type": "Text", "globs": ["**/*.html"] }],
+  "workers_dev": false,
+  "preview_urls": false,
+  "routes": [{ "pattern": "kinship.voxpop.audio", "custom_domain": true }]
+}

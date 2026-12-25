@@ -51,6 +51,8 @@ const MIGRATIONS = [
    CREATE TABLE setting (key TEXT PRIMARY KEY, value TEXT NOT NULL);`,
 ];
 
+type Setting = 'last_backup_at' | 'recovery_code' | 'dismissed_accounts';
+
 /** Kinship's own records on this phone. The database file itself is encrypted (`db.ts`). */
 export class JournalStore {
   private queue: Promise<unknown> = Promise.resolve();
@@ -128,12 +130,12 @@ export class JournalStore {
     });
   }
 
-  private async setting(key: 'last_backup_at' | 'recovery_code'): Promise<string | undefined> {
+  private async setting(key: Setting): Promise<string | undefined> {
     const rows = await this.db.all(`SELECT value FROM setting WHERE key = '${key}'`);
     return z.object({ value: z.string() }).optional().parse(rows[0])?.value;
   }
 
-  private setSetting(key: 'last_backup_at' | 'recovery_code', value: string): Promise<void> {
+  private setSetting(key: Setting, value: string): Promise<void> {
     return this.write(() => this.db.run('INSERT INTO setting (key, value) VALUES (?, ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value', [key, value]));
   }
 
@@ -142,6 +144,13 @@ export class JournalStore {
   }
 
   setLastBackupAt = (at: number): Promise<void> => this.setSetting('last_backup_at', String(at));
+
+  /** Accounts the user said aren't the contact Kinship suggested. */
+  async dismissedAccounts(): Promise<string[]> {
+    return Json.pipe(z.array(z.string())).optional().parse(await this.setting('dismissed_accounts')) ?? [];
+  }
+
+  setDismissedAccounts = (dids: readonly string[]): Promise<void> => this.setSetting('dismissed_accounts', JSON.stringify(dids));
 
   /** The code that opens this phone's backup files. The same one is used every time. */
   recoveryCode = (): Promise<string | undefined> => this.setting('recovery_code');

@@ -1,7 +1,7 @@
-import type { VaultContact } from '@kinship/core';
+import type { LinkedAccount, VaultContact } from '@kinship/core';
 import { checkPromotion, DAY_MS, type DunbarEvent, foldRelationships, type InteractionKind, type Relationship, type Ring, sortedByTid, suggestFrom, type Suggestion } from '@kinship/dunbar';
 import type { ContactSummary } from '../contacts/model';
-import { type Matches, matchPeople } from './match';
+import { groupBy, type Matches, matchPeople } from './match';
 import { interactions, NOT_NOW_DAYS, suggester } from './setup';
 
 export type Talk = Extract<DunbarEvent, { type: 'interaction' }>;
@@ -13,6 +13,7 @@ export interface Person {
   ring: Ring;
   lastTalkedAt: number | undefined;
   next: string | undefined;
+  account: LinkedAccount | undefined;
   /** Newest first. */
   talks: Talk[];
 }
@@ -33,12 +34,7 @@ export function buildJournal(people: readonly VaultContact[], stored: readonly D
   const talks = new Map<string, Talk[]>();
   for (const e of events) if (e.type === 'interaction') talks.set(e.contactId, [...(talks.get(e.contactId) ?? []), e]);
 
-  const notes = new Map<string, VaultContact>();
-  for (const p of people) {
-    const id = matches.canonical.get(p.id) ?? p.id;
-    const other = notes.get(id);
-    if (p.next && (!other || p.updatedAt > other.updatedAt)) notes.set(id, p);
-  }
+  const records = groupBy([...people].sort((a, b) => b.updatedAt - a.updatedAt), (p) => [matches.canonical.get(p.id) ?? p.id]);
 
   const byContact = new Map<string, Person>();
   const byId = new Map<string, Person>();
@@ -51,7 +47,9 @@ export function buildJournal(people: readonly VaultContact[], stored: readonly D
       contact,
       ring: r?.ring ?? 'dormant',
       lastTalkedAt: r?.lastInteractionAt ?? undefined,
-      next: notes.get(id)?.next,
+      // Contacts merged on the phone share these. The newest one wins.
+      next: records.get(id)?.find((p) => p.next)?.next,
+      account: records.get(id)?.find((p) => p.account)?.account,
       talks: (talks.get(id) ?? []).sort((a, b) => b.at - a.at),
     };
     byContact.set(contact.id, person);

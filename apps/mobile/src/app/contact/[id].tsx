@@ -9,6 +9,7 @@ import { milestone, type Occasion, today, upcoming, when } from '../../contacts/
 import { useContacts } from '../../contacts/provider';
 import { Avatar } from '../../ui/avatar';
 import { LinkButton } from '../../ui/button';
+import { BlueskyAccount } from '../../ui/bluesky-account';
 import { Header } from '../../ui/header';
 import { Icon } from '../../ui/icon';
 import { KeepInTouch } from '../../ui/keep-in-touch';
@@ -80,6 +81,7 @@ function Details({ contact, datesSkipped }: { contact: ContactDetail; datesSkipp
         </View>
       ) : null}
       <KeepInTouch contact={contact} />
+      <BlueskyAccount contact={contact} />
       {datesSkipped ? <Text style={{ color: t.muted, fontSize: 14, marginTop: 10 }}>This contact has a date Kinship can't read.</Text> : null}
       <View style={{ marginTop: 22 }}>
         {contact.note ? <Field label="Note" value={contact.note} /> : null}

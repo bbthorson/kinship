@@ -3,7 +3,8 @@
 A contacts app for the contacts already on your phone (decision 0004). Contacts are **read-only**: browse,
 search, call, message, email and map. Kinship adds rings, a log of when you last talked and what to ask next
 time, kept encrypted on the phone with a backup file (decision 0005). It asks for permission to read contacts
-and nothing else about them. Nothing leaves the phone unless you send a backup file somewhere.
+and nothing else about them. Contacts are never uploaded. The app talks to the internet only for the optional
+Bluesky sign-in and account look-ups (decision 0007).
 
 ```bash
 npm run android -w @kinship/mobile   # needs the Android SDK and a phone or emulator
@@ -24,8 +25,10 @@ To get an installable APK without the Android SDK, build it on Expo's servers (t
   touch it.
 - `src/journal/setup.ts`: what can be logged, ring names, and who gets suggested, how often and how. Start here to
   change how Kinship behaves (decision 0006).
+- `src/accounts/`: signing in, looking up accounts and pairing them with contacts. `api.ts`, `pair.ts` and
+  `sources.ts` are tested without a phone; `oauth.ts` and `provider.tsx` touch it.
 - `src/app/`: home (the next birthdays and other dates, favorites, who to say hello to), everyone (search and
-  A–Z), a contact, and backup. `src/ui/`: shared pieces.
+  A–Z), a contact, Bluesky accounts, and backup. `src/ui/`: shared pieces.
 
 `expo-contacts` fails a whole request if one contact has a date in an unusual format. So dates are always read
 separately, through `read-around.ts`, which skips only the contacts responsible.

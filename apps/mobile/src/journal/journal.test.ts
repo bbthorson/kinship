@@ -80,6 +80,12 @@ describe('journal', () => {
     expect(ringMembers(j, people, 'support')).toEqual([{ id: uuid(2), name: 'Jun P' }, { id: uuid(1), name: 'Nora W' }]);
   });
 
+  it('keeps the newest note and account when contacts are merged', () => {
+    const account = { did: 'did:plc:a', handle: 'nora.example' };
+    const two = [person(1, 'Nora W', { nativeId: '7', next: 'Old', account }), person(3, 'Nora W', { nativeId: '7', next: 'New' })];
+    expect(buildJournal(two, [], list, NOW).people.get('7')).toMatchObject({ next: 'New', account });
+  });
+
   it('keeps a full ring full, moving the person you name outward', () => {
     const rels = buildJournal([], stamp([1, 2, 3, 4, 5].map((n) => ({ type: 'tier_set', ring: 'support', contactId: uuid(n), at: NOW }))), [], NOW).relationships;
     expect(planRing(rels, uuid(6), 'support', NOW)).toEqual({ ok: false, reason: 'full' });
@@ -167,6 +173,9 @@ describe('JournalStore', () => {
     expect(await store.lastBackupAt()).toBe(NOW);
     expect(await store.recoveryCode()).toBeUndefined();
     await store.setRecoveryCode('ABCD');
+    expect(await store.dismissedAccounts()).toEqual([]);
+    await store.setDismissedAccounts(['did:plc:a']);
+    expect(await store.dismissedAccounts()).toEqual(['did:plc:a']);
     expect(await store.recoveryCode()).toBe('ABCD');
   });
 });

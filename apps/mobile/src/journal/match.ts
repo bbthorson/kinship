@@ -30,7 +30,8 @@ function sharesDetail(p: VaultContact, c: Reachable): boolean {
   return numbers(c).some((n) => p.phones.some((q) => samePhone(n, q))) || p.emails.some((e) => theirs.includes(emailKey(e)));
 }
 
-function groupBy<T>(items: readonly T[], keys: (item: T) => string[]): Map<string, T[]> {
+/** Android's JavaScript engine may not have `Map.groupBy`, and here an item can have several keys. */
+export function groupBy<T>(items: readonly T[], keys: (item: T) => string[]): Map<string, T[]> {
   const out = new Map<string, T[]>();
   for (const item of items) {
     for (const key of new Set(keys(item))) {
