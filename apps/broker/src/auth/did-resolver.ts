@@ -79,7 +79,8 @@ export function createHttpDidResolver(opts: HttpDidResolverOptions = {}): DidRes
       if (!url) return null;
       let doc: unknown;
       try {
-        const res = await doFetch(url, { headers: { accept: 'application/did+json, application/json' }, redirect: 'error' });
+        // Workers throw on `redirect: 'error'`. A redirect comes back as a 3xx instead, which isn't `ok`.
+        const res = await doFetch(url, { headers: { accept: 'application/did+json, application/json' }, redirect: 'manual' });
         if (!res.ok) return null;
         doc = await res.json();
       } catch {
