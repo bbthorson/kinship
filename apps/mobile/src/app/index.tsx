@@ -20,7 +20,8 @@ function Featured({ occasion, onOpen }: { occasion: Occasion; onOpen: (id: strin
   const t = useTheme();
   const { contact } = occasion;
   const number = mainNumber(contact.phones);
-  const years = milestone(occasion);
+  // Several contacts can share a first name, so the card always says who this is in full.
+  const who = [firstName(contact) === contact.displayName ? undefined : contact.displayName, milestone(occasion)].filter(Boolean).join(' · ');
   return (
     <View style={{ borderRadius: 28, backgroundColor: t.card, overflow: 'hidden', padding: 20, gap: 14 }}>
       <Flower />
@@ -28,7 +29,7 @@ function Featured({ occasion, onOpen }: { occasion: Occasion; onOpen: (id: strin
         <Avatar name={contact.displayName} uri={contact.thumbnail} size={72} />
         <View style={{ gap: 4 }}>
           <Text style={{ color: t.onCard, fontSize: 27, lineHeight: 31, fontWeight: '700' }}>{headline(occasion)}</Text>
-          {years ? <Text style={{ color: t.onCard, fontSize: 17 }}>{years}</Text> : null}
+          {who ? <Text style={{ color: t.onCard, fontSize: 17 }}>{who}</Text> : null}
         </View>
       </Pressable>
       {number ? (
