@@ -40,9 +40,10 @@ export function GardenScene({ people, hello, onOpen, onOpenAll }: Props) {
       <Pressable accessibilityRole="button" accessibilityLabel={`Your garden, ${people.length === 1 ? '1 person' : `${people.length} people`}. Opens the list`} onPress={onOpenAll}>
         <Svg width={width} height={height * k} viewBox={`0 ${top} ${SCENE.width} ${height}`}>
           <Rect width={SCENE.width} height={SCENE.height} fill={g.sky} />
-          <Path d="M0 128C90 100 180 114 250 122C310 128 350 136 390 128V440H0Z" fill={g.far} />
-          <Path d="M0 226C80 206 150 210 220 216C290 222 340 230 390 220V440H0Z" fill={g.near} />
-          {front.length > 0 ? <Path d="M0 340C90 320 170 330 240 330C310 330 350 322 390 330V440H0Z" fill={g.ground} /> : null}
+          {/* Hills run past the edges, which would otherwise show as faint lines. */}
+          <Path d="M-4 129L0 128C90 100 180 114 250 122C310 128 350 136 390 128L394 127V450H-4Z" fill={g.far} />
+          <Path d="M-4 227L0 226C80 206 150 210 220 216C290 222 340 230 390 220L394 219V450H-4Z" fill={g.near} />
+          {front.length > 0 ? <Path d="M-4 341L0 340C90 320 170 330 240 330C310 330 350 322 390 330L394 331V450H-4Z" fill={g.ground} /> : null}
           {plants.map(({ person, x, y, front: named, layers }) => [
             named ? <Ellipse key={`${person.id} shade`} cx={x} cy={y} rx={32} ry={5} fill="#000" opacity={0.13} /> : null,
             <Layers key={person.id} layers={layers} />,

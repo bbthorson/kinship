@@ -88,6 +88,31 @@ describe('layOut', () => {
     expect(Math.max(...ys('sympathy'))).toBeLessThan(Math.min(...ys('support')));
   });
 
+  it.each<[string, [Ring, number][], number[]]>([
+    ['two friends', [['affinity', 2]], [2]],
+    ['too many friends for the front', [['affinity', 9]], [0]],
+    ['a few in each outer circle', [['sympathy', 3], ['affinity', 4]], [3]],
+    ['one closest and some friends', [['support', 1], ['affinity', 4]], [1]],
+  ])('moves circles up into empty beds, still in order of closeness: %s', (_, groups, [named]) => {
+    const spots = layOut(groups.flatMap(([ring, n], i) => many(ring, n, i * 100)));
+    expect(spots).toHaveLength(groups.reduce((sum, [, n]) => sum + n, 0));
+    expect(spots.filter((s) => s.front)).toHaveLength(named ?? 0);
+    const order = groups.map(([ring]) => Math.min(...spots.filter((s) => s.person.ring === ring).map((s) => s.scale)));
+    expect(order).toEqual([...order].sort((a, b) => b - a));
+    expect(new Set(order).size).toBe(order.length);
+  });
+
+  it('never hides anyone right behind someone else in their circle', () => {
+    for (let n = 1; n <= 50; n++) {
+      const spots = layOut(many('affinity', n, 0));
+      for (const s of spots) {
+        expect(s.x > 0 && s.x < SCENE.width).toBe(true);
+        const inLine = spots.filter((o) => Math.abs(o.x - s.x) < 1).map((o) => o.y).sort((a, b) => a - b);
+        inLine.slice(1).forEach((y, i) => expect(y - (inLine[i] ?? 0)).toBeGreaterThanOrEqual(40));
+      }
+    }
+  });
+
   it('keeps the order people were planted in, whatever order they come in', () => {
     const people = many('support', 4, 0);
     const order = (list: Person[]) => layOut(list).map((s) => s.person.id);

@@ -58,6 +58,8 @@ sharing something must always be its own choice.
 
 ## The plant
 
+- **Place:** each circle has its own bed, but moves nearer while the beds in front are empty and it fits. The order of
+  the circles never changes.
 - **Flower:** the main label's. Someone with no label grows a plain wildflower, so labeling them visibly changes
   something. Ten flowers are offered, each always with its name or its label in words.
 - **Growth:** from the days you've logged a talk on: 1, 5 and 15. Time apart never lowers it. An old friend starts as a

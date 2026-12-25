@@ -70,7 +70,7 @@ export function KeepInTouch({ contact }: { contact: Reachable }) {
       ) : null}
       <View style={card}>
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between' }}>
-          <Text accessibilityLiveRegion="polite" style={{ fontWeight: '600', minHeight: 24 }}>
+          <Text accessibilityLiveRegion="polite" style={{ fontWeight: '600', lineHeight: 24 }}>
             {last ? `Last talked ${describeWhen(last.at, now)}` : 'Have you talked lately?'}
           </Text>
           {last && isSameDay(last.at, now) ? (
