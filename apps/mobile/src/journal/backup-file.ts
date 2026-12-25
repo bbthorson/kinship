@@ -3,7 +3,7 @@ import * as Crypto from 'expo-crypto';
 import { Directory, File, Paths } from 'expo-file-system';
 import { shareAsync } from 'expo-sharing';
 import { z } from 'zod';
-import { BackupContentSchema, type JournalData } from './store';
+import { BackupContentSchema, type JournalData, toBackupContent } from './store';
 
 const MIME = 'application/octet-stream';
 
@@ -12,7 +12,7 @@ const fileName = (now: Date): string => {
   return `kinship-${now.getFullYear()}-${two(now.getMonth() + 1)}-${two(now.getDate())}.kinship`;
 };
 
-const seal = (data: JournalData, code: string): string => sealBackup(JSON.stringify({ people: data.people, events: data.events }), code, Crypto.getRandomBytes);
+const seal = (data: JournalData, code: string): string => sealBackup(JSON.stringify(toBackupContent(data)), code, Crypto.getRandomBytes);
 
 /** Hands the file to Drive, email or another app. Android doesn't say whether that app kept it. */
 export async function shareBackup(data: JournalData, code: string): Promise<void> {

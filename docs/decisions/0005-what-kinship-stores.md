@@ -14,6 +14,7 @@ Contacts stay in Android's database and are still only read.
   `VaultContact` (`packages/core`) and `DunbarEvent` (`packages/dunbar`).
 - Events are append-only, except that a mistaken entry can be undone. Its id stays, empty, so an older
   backup can't bring it back.
+- Records from a newer version, including event types this one doesn't know, are kept and backed up unread.
 - If Android loses the key, the data can't be read. The app says so and deletes it only when asked.
 
 ## Finding people again
@@ -28,7 +29,7 @@ on the wrong contact is worse. Nothing is deleted, so they return when the conta
 - Everyone starts outside the rings (`dormant`), even after a logged talk. Only people in a ring are suggested.
 - Closest, Close friends and Friends are `support`, `sympathy` and `affinity`. `clan` isn't offered, and
   only fills with people moved out of a full Friends ring.
-- The app uses the cadence algorithm: how long since you talked, with no score.
+- The app uses the cadence algorithm: how long since you talked, with no score. Decision 0006 makes this a setting.
 - Talks are logged by hand. The app doesn't ask for the call log.
 
 ## Backup

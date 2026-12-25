@@ -5,7 +5,8 @@ import { describe, expect, it } from 'vitest';
 import { parseSummaries } from '../contacts/model';
 import { buildJournal, describeWhen, type EventDraft, planRing, planSnooze, planTalk, ringMembers } from './journal';
 import { matchPeople, staleDetails } from './match';
-import { type Db, JournalStore } from './store';
+import { interactions, LOGGABLE, picked } from './setup';
+import { BackupContentSchema, type Db, JournalStore, toBackupContent } from './store';
 
 const NOW = new Date(2027, 0, 5, 12).getTime(); // a Tuesday
 
@@ -54,23 +55,23 @@ describe('journal', () => {
   const people = [person(1, 'Nora W', { nativeId: '7', phones: ['4145550142'], next: 'Swim lessons' }), person(2, 'Jun P', { nativeId: '8', phones: ['4145550143'] })];
 
   it('never suggests someone you only logged a talk with', () => {
-    const events = stamp(planTalk(new Map(), uuid(1), 'call_long', NOW - 900 * DAY_MS, NOW - 900 * DAY_MS));
+    const events = stamp(planTalk(new Map(), uuid(1), 'call', NOW - 900 * DAY_MS, NOW - 900 * DAY_MS));
     const j = buildJournal(people, events, list, NOW);
     expect(j.people.get('7')).toMatchObject({ ring: 'dormant', next: 'Swim lessons', lastTalkedAt: NOW - 900 * DAY_MS });
-    expect(j.hello).toEqual([]);
+    expect(j.suggestions).toEqual([]);
   });
 
   it('suggests someone in a ring once it has been too long, until you say not now', () => {
     const at = NOW - 10 * DAY_MS;
     const plan = planRing(new Map(), uuid(1), 'support', at);
     const events = stamp(plan.ok ? plan.events : []);
-    expect(buildJournal(people, events, list, at).hello).toEqual([]);
-    expect(buildJournal(people, events, list, NOW).hello.map((p) => p.contact.id)).toEqual(['7']);
+    expect(buildJournal(people, events, list, at).suggestions).toEqual([]);
+    expect(buildJournal(people, events, list, NOW).suggestions.map((s) => s.person.contact.id)).toEqual(['7']);
     const later = [...events, ...stamp(planSnooze(uuid(1), NOW))];
-    expect(buildJournal(people, later, list, NOW + DAY_MS).hello).toEqual([]);
-    expect(buildJournal(people, later, list, NOW + 8 * DAY_MS).hello).toHaveLength(1);
+    expect(buildJournal(people, later, list, NOW + DAY_MS).suggestions).toEqual([]);
+    expect(buildJournal(people, later, list, NOW + 8 * DAY_MS).suggestions).toHaveLength(1);
     // Not in the phone's contacts, so there's nobody to suggest.
-    expect(buildJournal(people, events, [], NOW)).toMatchObject({ hello: [], matches: { missing: [{ id: uuid(1) }, { id: uuid(2) }] } });
+    expect(buildJournal(people, events, [], NOW)).toMatchObject({ suggestions: [], matches: { missing: [{ id: uuid(1) }, { id: uuid(2) }] } });
   });
 
   it('names everyone in a ring, even people no longer in the contacts', () => {
@@ -90,6 +91,14 @@ describe('journal', () => {
   });
 });
 
+describe('setup', () => {
+  it('names only things that exist', () => {
+    expect(picked.problem).toBeUndefined();
+    const known = interactions.list().map((t) => t.id);
+    expect(LOGGABLE.filter((k) => !known.includes(k))).toEqual([]);
+  });
+});
+
 describe('JournalStore', () => {
   function nodeDb(): Db {
     const db = new DatabaseSync(':memory:');
@@ -99,7 +108,7 @@ describe('JournalStore', () => {
       all: async (sql) => db.prepare(sql).all(),
     };
   }
-  const talk = (tid: string): DunbarEvent => ({ tid, type: 'interaction', kind: 'call_long', contactId: uuid(1), at: NOW });
+  const talk = (tid: string): DunbarEvent => ({ tid, type: 'interaction', kind: 'call', contactId: uuid(1), at: NOW });
 
   it('saves, updates and reopens', async () => {
     const db = nodeDb();
@@ -121,7 +130,7 @@ describe('JournalStore', () => {
     const store = await JournalStore.open(nodeDb());
     await store.save([person(1, 'New', { updatedAt: 9 })], [talk('a'), talk('b')]);
     await store.removeEvent('a');
-    await store.merge({ people: [person(1, 'Old', { updatedAt: 5 }), person(2, 'Jun')], events: [talk('a'), talk('b'), talk('c')] });
+    await store.merge({ people: [person(1, 'Old', { updatedAt: 5 }), person(2, 'Jun')], events: [talk('a'), talk('b'), talk('c')], otherEvents: [] });
     const data = await store.load();
     expect(data.people.map((p) => p.name).sort()).toEqual(['Jun', 'New']);
     expect(data.events.map((e) => e.tid)).toEqual(['b', 'c']);
@@ -133,6 +142,16 @@ describe('JournalStore', () => {
     await store.save([person(1, 'Nora')], [talk('a')]);
     await db.run("INSERT INTO event (tid, json) VALUES ('z', '{')", []);
     expect(await store.load()).toMatchObject({ events: [{ tid: 'a' }], unreadable: 1 });
+  });
+
+  it('keeps what a newer version saved, through a backup too', async () => {
+    const newer = [{ ...talk('a'), kind: 'com.example.letter' }, { tid: 'b', type: 'gift', contactId: uuid(1), at: NOW, what: 'Tea' }];
+    const backup = JSON.stringify({ people: [{ ...person(1, 'Nora'), pronouns: 'she' }], events: newer });
+    const store = await JournalStore.open(nodeDb());
+    await store.merge(BackupContentSchema.parse(JSON.parse(backup)));
+    const loaded = await store.load();
+    expect(loaded).toMatchObject({ events: [{ kind: 'com.example.letter' }], otherEvents: [{ what: 'Tea' }], unreadable: 0 });
+    expect(JSON.parse(JSON.stringify(toBackupContent(loaded)))).toEqual(JSON.parse(backup));
   });
 
   it('refuses a journal from a newer version', async () => {

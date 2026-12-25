@@ -1,9 +1,10 @@
 import type { Ring } from '@kinship/dunbar';
 import { useState } from 'react';
 import { TextInput, ToastAndroid, View } from 'react-native';
-import { CHOOSABLE_RINGS, describeWhen, isSameDay, RING_LABELS, ringMembers, TALK_KINDS, TALK_LABELS } from '../journal/journal';
+import { describeWhen, isSameDay, ringMembers } from '../journal/journal';
 import type { Reachable } from '../journal/match';
 import { useJournal } from '../journal/provider';
+import { CHOOSABLE_RINGS, interactions, LOGGABLE, RING_LABELS } from '../journal/setup';
 import { Button } from './button';
 import { Text } from './text';
 import { useTheme } from './theme';
@@ -40,9 +41,9 @@ export function KeepInTouch({ contact }: { contact: Reachable }) {
   const ring = person?.ring ?? 'dormant';
   const last = person?.talks[0];
   const now = Date.now();
-  // Being outside the rings is normal, so it's only offered as a way out of one. The
-  // wider circle isn't offered either, but people moved out of a full ring can land there.
-  const rings = (['clan', ...CHOOSABLE_RINGS] as const).filter((r) => (r === 'clan' ? ring === 'clan' : r !== 'dormant' || ring !== 'dormant'));
+  // Being outside the rings is normal, so it's only offered as a way out of one. People
+  // moved out of a full ring can be in one that isn't offered, which still has to show.
+  const rings: Ring[] = ring === 'dormant' ? [...CHOOSABLE_RINGS] : [...(CHOOSABLE_RINGS.includes(ring) ? [] : [ring]), ...CHOOSABLE_RINGS, 'dormant'];
 
   const choose = (to: Ring, moveOut?: string) =>
     void save(async () => {
@@ -61,12 +62,12 @@ export function KeepInTouch({ contact }: { contact: Reachable }) {
             {last ? `Last talked ${describeWhen(last.at, now)}` : 'Have you talked lately?'}
           </Text>
           {last && isSameDay(last.at, now) ? (
-            <Button label={`Undo “${TALK_LABELS[last.kind]}”`} color={t.accent} background="transparent" disabled={busy} style={{ paddingHorizontal: 8 }} onPress={() => void save(() => removeTalk(last.tid))} />
+            <Button label={`Undo “${interactions.get(last.kind).label}”`} color={t.accent} background="transparent" disabled={busy} style={{ paddingHorizontal: 8 }} onPress={() => void save(() => removeTalk(last.tid))} />
           ) : null}
         </View>
         <View style={row}>
-          {TALK_KINDS.map((kind) => (
-            <Button key={kind} {...chip} label={TALK_LABELS[kind]} name={`Log that you ${TALK_LABELS[kind].toLowerCase()} today`} onPress={() => void save(() => logTalk(contact, kind))} />
+          {LOGGABLE.map((kind) => interactions.get(kind)).map(({ id: kind, label }) => (
+            <Button key={kind} {...chip} label={label} name={`Log that you ${label.toLowerCase()} today`} onPress={() => void save(() => logTalk(contact, kind))} />
           ))}
         </View>
         {draft === undefined ? (

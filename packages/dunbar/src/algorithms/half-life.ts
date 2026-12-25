@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import type { AlgorithmDefinition, Score, VitalityAlgorithm } from '../algorithm';
+import { builtInInteractions, type InteractionTypes } from '../interactions';
 import { DAY_MS, DEFAULT_MULCH_DAYS, type DunbarEvent, type Ring, sortedByTid, WEEK_MS } from '../model';
 
 /**
@@ -26,19 +27,10 @@ const ringHalfLives = z
   })
   .prefault({});
 
-const weights = z
-  .object({
-    in_person: z.number().min(0).max(100).default(45),
-    call_long: z.number().min(0).max(100).default(30),
-    dm_thread: z.number().min(0).max(100).default(15),
-    atproto_reply: z.number().min(0).max(100).default(8),
-    atproto_like: z.number().min(0).max(100).default(2),
-  })
-  .prefault({});
-
 export const HalfLifeParams = z.object({
   halfLifeDays: ringHalfLives,
-  weights,
+  /** Overrides an interaction type's own weight, by its id. */
+  weights: z.record(z.string(), z.number().min(0).max(100)).default({}),
   lightWeeklyCap: z.number().min(0).default(6),
   driftThreshold: z.number().min(0).max(100).default(25),
   initialVitality: z.number().min(0).max(100).default(50),
@@ -83,12 +75,13 @@ function create(p: HalfLifeParams): VitalityAlgorithm<HalfLifeSnapshot> {
     if (c.snoozedUntil !== null && c.snoozedUntil <= t) c.snoozedUntil = null;
   };
 
-  const apply = (c: Contact, e: DunbarEvent) => {
+  const apply = (c: Contact, e: DunbarEvent, interactions: InteractionTypes) => {
     advance(c, e.at);
     switch (e.type) {
       case 'interaction': {
-        let w = p.weights[e.kind];
-        if (e.kind === 'atproto_like') {
+        const type = interactions.get(e.kind);
+        let w = p.weights[e.kind] ?? type.weight;
+        if (type.light) {
           const week = Math.floor(e.at / WEEK_MS);
           const spent = c.lightSpent.get(week) ?? 0;
           w = Math.min(w, p.lightWeeklyCap - spent);
@@ -110,7 +103,7 @@ function create(p: HalfLifeParams): VitalityAlgorithm<HalfLifeSnapshot> {
   return {
     id: halfLifeAlgorithm.id,
     version: halfLifeAlgorithm.version,
-    fold(events, { now, from }) {
+    fold(events, { now, from, interactions = builtInInteractions }) {
       const state: HalfLifeSnapshot = new Map();
       if (from) for (const [k, c] of from) state.set(k, { ...c, lightSpent: new Map(c.lightSpent) });
       for (const e of sortedByTid(events)) {
@@ -119,7 +112,7 @@ function create(p: HalfLifeParams): VitalityAlgorithm<HalfLifeSnapshot> {
           c = { ring: 'clan', vitality: p.initialVitality, asOf: e.at, snoozedUntil: null, evergreen: false, customHalfLifeDays: null, lightSpent: new Map() };
           state.set(e.contactId, c);
         }
-        apply(c, e);
+        apply(c, e, interactions);
       }
       const scores = new Map<string, Score>();
       for (const [id, c] of state) {

@@ -1,7 +1,7 @@
 /**
  * Every NSID this codebase uses. "Kinship" and `app.kinship.*` are working
  * names (docs/open-questions.md § Naming); a rename changes this file and the
- * lexicon JSON, plus the algorithm ids in packages/dunbar/src/algorithms (which
+ * lexicon JSON, plus the algorithm and suggester ids in packages/dunbar (which
  * are stored in users' vault prefs, so they're renamed with a fallback in mind).
  */
 export const NS = 'app.kinship';

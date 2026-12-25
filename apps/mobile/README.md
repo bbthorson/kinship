@@ -22,6 +22,8 @@ To get an installable APK without the Android SDK, build it on Expo's servers (t
 - `src/journal/`: what Kinship itself stores. `journal.ts` (rings, talks, suggestions), `match.ts` (finding
   people again) and `store.ts` (SQL) are tested without a phone; `db.ts`, `backup-file.ts` and `provider.tsx`
   touch it.
+- `src/journal/setup.ts`: what can be logged, ring names, and who gets suggested, how often and how. Start here to
+  change how Kinship behaves (decision 0006).
 - `src/app/`: home (the next birthdays and other dates, favorites, who to say hello to), everyone (search and
   A–Z), a contact, and backup. `src/ui/`: shared pieces.
 

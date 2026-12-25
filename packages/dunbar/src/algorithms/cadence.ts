@@ -1,12 +1,13 @@
 import { z } from 'zod';
 import type { AlgorithmDefinition, Score, VitalityAlgorithm } from '../algorithm';
-import { DAY_MS, type InteractionKind, sortedByTid } from '../model';
+import { builtInInteractions } from '../interactions';
+import { DAY_MS, sortedByTid } from '../model';
 import { foldRelationships } from '../relationships';
 
 /**
  * A second, deliberately simpler algorithm: no weights, just "have you been in
  * touch as often as this ring expects?". Any meaningful interaction resets the
- * clock; likes/reposts are ignored unless `countLightSignals`.
+ * clock; light ones, such as likes, are ignored unless `countLightSignals`.
  *
  *   score = 100 · clamp(1 − elapsed / (2 · interval))
  *   drifting when elapsed > interval · driftAfter
@@ -30,15 +31,13 @@ export const CadenceParams = z.object({
 });
 export type CadenceParams = z.infer<typeof CadenceParams>;
 
-const LIGHT: ReadonlySet<InteractionKind> = new Set(['atproto_like']);
-
 function create(p: CadenceParams): VitalityAlgorithm<null> {
   return {
     id: cadenceAlgorithm.id,
     version: cadenceAlgorithm.version,
     // Cheap enough to refold from scratch, so no incremental snapshot.
-    fold(events, { now }) {
-      const counted = sortedByTid(events).filter((e) => !(e.type === 'interaction' && !p.countLightSignals && LIGHT.has(e.kind)));
+    fold(events, { now, interactions = builtInInteractions }) {
+      const counted = sortedByTid(events).filter((e) => !(e.type === 'interaction' && !p.countLightSignals && interactions.get(e.kind).light));
       const rels = foldRelationships(counted);
       const scores = new Map<string, Score>();
       for (const r of rels.values()) {

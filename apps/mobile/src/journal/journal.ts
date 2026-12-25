@@ -1,14 +1,8 @@
 import type { VaultContact } from '@kinship/core';
-import { builtInCatalog, cadenceAlgorithm, checkPromotion, DAY_MS, type DunbarEvent, foldRelationships, gardenWalk, type InteractionKind, type Relationship, type Ring, sortedByTid } from '@kinship/dunbar';
+import { checkPromotion, DAY_MS, type DunbarEvent, foldRelationships, type InteractionKind, type Relationship, type Ring, sortedByTid, suggestFrom, type Suggestion } from '@kinship/dunbar';
 import type { ContactSummary } from '../contacts/model';
 import { type Matches, matchPeople } from './match';
-
-export const RING_LABELS: Record<Ring, string> = { support: 'Closest', sympathy: 'Close friends', affinity: 'Friends', clan: 'Wider circle', dormant: 'Not in a ring' };
-/** The rings offered when choosing. `clan` only fills with people moved out of a full ring. */
-export const CHOOSABLE_RINGS = ['support', 'sympathy', 'affinity', 'dormant'] as const satisfies readonly Ring[];
-
-export const TALK_KINDS = ['call_long', 'dm_thread', 'in_person'] as const satisfies readonly InteractionKind[];
-export const TALK_LABELS: Record<InteractionKind, string> = { call_long: 'Called', dm_thread: 'Messaged', in_person: 'Met up', atproto_reply: 'Replied on Bluesky', atproto_like: 'Liked a post' };
+import { interactions, NOT_NOW_DAYS, suggester } from './setup';
 
 export type Talk = Extract<DunbarEvent, { type: 'interaction' }>;
 
@@ -28,13 +22,9 @@ export interface Journal {
   relationships: Map<string, Relationship>;
   /** By phone contact id. */
   people: Map<string, Person>;
-  /** Who to suggest saying hello to, inner rings first. */
-  hello: Person[];
+  /** Who to get in touch with, best first. */
+  suggestions: (Pick<Suggestion, 'reason' | 'ways'> & { person: Person })[];
 }
-
-// "How long since you talked", with no score to watch (decision 0001).
-const chosen = builtInCatalog.instantiate({ algorithmId: cadenceAlgorithm.id });
-const algorithm = chosen.ok ? chosen.algorithm : chosen.fallback;
 
 export function buildJournal(people: readonly VaultContact[], stored: readonly DunbarEvent[], contacts: readonly ContactSummary[], now: number): Journal {
   const matches = matchPeople(people, contacts);
@@ -69,8 +59,11 @@ export function buildJournal(people: readonly VaultContact[], stored: readonly D
   }
 
   const findable = new Map([...relationships].filter(([id]) => byId.has(id)));
-  const walk = gardenWalk(findable, algorithm.fold(events, { now }).scores, now);
-  return { matches, relationships, people: byContact, hello: walk.flatMap((w) => byId.get(w.relationship.contactId) ?? []) };
+  const suggestions = suggestFrom(suggester, { relationships: findable, events, interactions, now }).flatMap(({ contactId, reason, ways }) => {
+    const person = byId.get(contactId);
+    return person ? [{ person, reason, ways }] : [];
+  });
+  return { matches, relationships, people: byContact, suggestions };
 }
 
 type Draft<E = DunbarEvent> = E extends DunbarEvent ? Omit<E, 'tid'> : never;
@@ -89,7 +82,7 @@ export function planTalk(rels: ReadonlyMap<string, Relationship>, contactId: str
 }
 
 export function planSnooze(contactId: string, now: number): EventDraft[] {
-  return [{ type: 'snooze', days: 7, contactId, at: now }];
+  return [{ type: 'snooze', days: NOT_NOW_DAYS, contactId, at: now }];
 }
 
 export type RingPlan = { ok: true; events: EventDraft[] } | { ok: false; reason: 'full' };

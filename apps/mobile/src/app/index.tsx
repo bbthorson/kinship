@@ -2,12 +2,14 @@ import { Link, useRouter } from 'expo-router';
 import { useMemo } from 'react';
 import { Pressable, ScrollView, ToastAndroid, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { uniqueBy } from '../contacts/duplicates';
 import { capitalize, mainNumber, smsUrl, telUrl } from '../contacts/format';
 import type { ContactSummary } from '../contacts/model';
 import { firstName, headline, milestone, type Occasion, pickFeatured, today, upcoming, when } from '../contacts/occasions';
 import type { ReadyContacts } from '../contacts/provider';
-import { describeWhen, type Person } from '../journal/journal';
+import { describeWhen, type Journal } from '../journal/journal';
 import { useJournal } from '../journal/provider';
+import { interactions, MAX_SUGGESTIONS, picked } from '../journal/setup';
 import { Avatar } from '../ui/avatar';
 import { Button, LinkButton } from '../ui/button';
 import { ContactsGate } from '../ui/contacts-gate';
@@ -17,7 +19,6 @@ import { Text } from '../ui/text';
 import { useTheme } from '../ui/theme';
 
 const COMING_UP = 3;
-const HELLO = 2;
 
 function Featured({ occasion, onOpen }: { occasion: Occasion; onOpen: (id: string) => void }) {
   const t = useTheme();
@@ -79,9 +80,15 @@ function Favorite({ contact, onOpen }: { contact: ContactSummary; onOpen: (id: s
   );
 }
 
-function Hello({ person, onOpen, onNotNow }: { person: Person; onOpen: (id: string) => void; onNotNow: (id: string) => void }) {
+/** How the app starts each kind of talk. */
+const START_URL = { call: telUrl, message: smsUrl };
+
+function Hello({ suggestion, onOpen, onNotNow }: { suggestion: Journal['suggestions'][number]; onOpen: (id: string) => void; onNotNow: (id: string) => void }) {
   const t = useTheme();
+  const { person, reason, ways } = suggestion;
   const { contact, lastTalkedAt } = person;
+  const starts = uniqueBy(ways.flatMap((w) => interactions.get(w).start ?? []), (a, b) => a.via === b.via);
+  const quiet = lastTalkedAt === undefined ? "You haven't logged a talk yet" : `You last talked ${describeWhen(lastTalkedAt, Date.now())}`;
   const number = mainNumber(contact.phones);
   return (
     <View style={{ borderRadius: 24, backgroundColor: t.surface, padding: 16, gap: 14 }}>
@@ -90,18 +97,24 @@ function Hello({ person, onOpen, onNotNow }: { person: Person; onOpen: (id: stri
         <View style={{ flex: 1, gap: 2 }}>
           <Text style={{ fontSize: 18, fontWeight: '600' }}>Say hello to {contact.displayName}?</Text>
           <Text style={{ color: t.muted, fontSize: 15 }}>
-            {lastTalkedAt === undefined ? "You haven't logged a talk yet" : `You last talked ${describeWhen(lastTalkedAt, Date.now())}`}
+            {reason.type === 'text' ? reason.text : quiet}
           </Text>
           {person.next ? <Text numberOfLines={2} style={{ color: t.muted, fontSize: 15 }}>Ask about: {person.next}</Text> : null}
         </View>
       </Pressable>
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10 }}>
-        {number ? (
-          <>
-            <LinkButton label="Message" icon="message" name={`Message ${contact.displayName}`} url={smsUrl(number)} color={t.onAccent} background={t.accent} />
-            <LinkButton label="Call" icon="call" name={`Call ${contact.displayName}`} url={telUrl(number)} color={t.text} background={t.background} />
-          </>
-        ) : null}
+        {starts.map(({ via, label }, i) =>
+          number ? (
+            <LinkButton
+              key={via}
+              label={label}
+              icon={via}
+              name={`${label} ${contact.displayName}`}
+              url={START_URL[via](number)}
+              {...(i === 0 ? { color: t.onAccent, background: t.accent } : { color: t.text, background: t.background })}
+            />
+          ) : null,
+        )}
         <Button label="Not now" name={`Not now for ${contact.displayName}`} color={t.muted} background="transparent" onPress={() => onNotNow(person.id)} />
       </View>
     </View>
@@ -130,7 +143,7 @@ function Home({ index, datesSkipped }: ReadyContacts) {
   }, [index]);
 
   const { state: journal, notNow } = useJournal();
-  const hello = journal.status === 'ready' ? journal.journal.hello.slice(0, HELLO) : [];
+  const hello = journal.status === 'ready' ? journal.journal.suggestions.slice(0, MAX_SUGGESTIONS) : [];
 
   const heading = { fontSize: 17, fontWeight: '600' } as const;
   return (
@@ -164,9 +177,9 @@ function Home({ index, datesSkipped }: ReadyContacts) {
         </View>
         {hello.length > 0 ? (
           <View style={{ gap: 14 }}>
-            <Text accessibilityRole="header" style={heading}>It's been a while</Text>
+            <Text accessibilityRole="header" style={heading}>{picked.definition.label}</Text>
             {hello.map((p) => (
-              <Hello key={p.id} person={p} onOpen={open} onNotNow={(id) => void notNow(id).catch(() => ToastAndroid.show("Couldn't save that", ToastAndroid.SHORT))} />
+              <Hello key={p.person.id} suggestion={p} onOpen={open} onNotNow={(id) => void notNow(id).catch(() => ToastAndroid.show("Couldn't save that", ToastAndroid.SHORT))} />
             ))}
           </View>
         ) : null}

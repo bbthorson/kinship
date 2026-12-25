@@ -9,7 +9,7 @@ The product spec is [`docs/prd.md`](docs/prd.md); what it leaves open is
 | Path | Component (PRD) | State |
 |---|---|---|
 | `lexicons/` | 1. Card lexicons | Record and space-type lexicons drafted, not published |
-| `packages/dunbar` | 4. Dunbar Daemon | Built: rings and caps, garden walk, and replaceable scoring algorithms (half-life, cadence) |
+| `packages/dunbar` | 4. Dunbar Daemon | Built: rings and caps, garden walk, and replaceable scoring algorithms, interaction types and suggestions |
 | `packages/core` | shared | Grant Ledger (reference-counted revocation), invite schemas, sealed vCards, space refs, the NSID map |
 | `apps/broker` | 3. Edge Broker | Hono Worker on D1: capped invites, approval queue, revocation, the space access check, change notices, the one-time sealed-vCard page, atproto service-auth sign-in |
 | (part of the broker) | Live updates | Notices are received and listed; sending the push isn't built: `docs/decisions/0002-space-sync.md` |

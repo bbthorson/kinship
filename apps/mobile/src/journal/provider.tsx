@@ -58,7 +58,7 @@ async function readAll(store: JournalStore): Promise<Saved> {
   return { ...(await store.load()), lastBackupAt: await store.lastBackupAt(), recoveryCode };
 }
 
-const newestTid = (data: JournalData) => data.events.reduce((max, e) => (e.tid > max ? e.tid : max), '');
+const newestTid = (data: JournalData) => [...data.events, ...data.otherEvents].reduce((max, e) => (e.tid > max ? e.tid : max), '');
 const clockAfter = (data: JournalData) => createTidClock(Crypto.getRandomBytes(2).reduce((n, b) => n * 256 + b, 0), newestTid(data) || undefined);
 
 /** Kinship's own records: rings, talks and what to ask next. Contacts themselves are only read. */

@@ -1,5 +1,5 @@
 import { type VaultContact, VaultContactSchema } from '@kinship/core';
-import { type DunbarEvent, DunbarEventSchema } from '@kinship/dunbar';
+import { type DunbarEvent, DunbarEventSchema, type StoredEvent, StoredEventSchema } from '@kinship/dunbar';
 import { z } from 'zod';
 
 /** The little of SQLite this needs, so tests can run it on Node's. */
@@ -9,8 +9,30 @@ export interface Db {
   all(sql: string): Promise<unknown[]>;
 }
 
-export const BackupContentSchema = z.object({ people: z.array(VaultContactSchema), events: z.array(DunbarEventSchema) });
-export type JournalData = z.infer<typeof BackupContentSchema>;
+export interface JournalData {
+  people: VaultContact[];
+  events: DunbarEvent[];
+  /** Events of a type this version doesn't know. Unused, but kept and backed up. */
+  otherEvents: StoredEvent[];
+}
+
+export function sortEvents(stored: readonly StoredEvent[]): Pick<JournalData, 'events' | 'otherEvents'> {
+  const out: Pick<JournalData, 'events' | 'otherEvents'> = { events: [], otherEvents: [] };
+  for (const e of stored) {
+    const known = DunbarEventSchema.safeParse(e);
+    if (known.success) out.events.push(known.data);
+    else out.otherEvents.push(e);
+  }
+  return out;
+}
+
+/** People are loose too, so a field from a newer version survives a round trip. */
+const PersonSchema = z.looseObject(VaultContactSchema.shape);
+/** What's inside a backup file, before it's sealed. */
+export const BackupContentSchema = z
+  .object({ people: z.array(PersonSchema), events: z.array(StoredEventSchema) })
+  .transform(({ people, events }): JournalData => ({ people, ...sortEvents(events) }));
+export const toBackupContent = (data: JournalData): z.input<typeof BackupContentSchema> => ({ people: data.people, events: [...data.events, ...data.otherEvents] });
 
 const Json = z.string().transform((s, ctx): unknown => {
   try {
@@ -20,8 +42,8 @@ const Json = z.string().transform((s, ctx): unknown => {
     return z.NEVER;
   }
 });
-const PersonRow = z.object({ json: Json.pipe(VaultContactSchema) });
-const EventRow = z.object({ json: Json.pipe(DunbarEventSchema) });
+const PersonRow = z.object({ json: Json.pipe(PersonSchema) });
+const EventRow = z.object({ json: Json.pipe(StoredEventSchema) });
 
 const MIGRATIONS = [
   `CREATE TABLE person (id TEXT PRIMARY KEY, updated_at INTEGER NOT NULL, json TEXT NOT NULL);
@@ -74,7 +96,7 @@ export class JournalStore {
     const events = (await this.db.all('SELECT json FROM event WHERE json IS NOT NULL ORDER BY tid')).map((r) => EventRow.safeParse(r));
     return {
       people: people.flatMap((r) => (r.success ? [r.data.json] : [])),
-      events: events.flatMap((r) => (r.success ? [r.data.json] : [])),
+      ...sortEvents(events.flatMap((r) => (r.success ? [r.data.json] : []))),
       unreadable: [...people, ...events].filter((r) => !r.success).length,
     };
   }
@@ -102,7 +124,7 @@ export class JournalStore {
           [p.id, p.updatedAt, JSON.stringify(p)],
         );
       }
-      for (const e of data.events) await this.db.run('INSERT INTO event (tid, json) VALUES (?, ?) ON CONFLICT (tid) DO NOTHING', [e.tid, JSON.stringify(e)]);
+      for (const e of [...data.events, ...data.otherEvents]) await this.db.run('INSERT INTO event (tid, json) VALUES (?, ?) ON CONFLICT (tid) DO NOTHING', [e.tid, JSON.stringify(e)]);
     });
   }
 

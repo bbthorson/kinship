@@ -44,6 +44,11 @@ export function checkPromotion(
   return { ok: true, repot: { contactId: repotContactId, to: out } };
 }
 
+/** Whether the user has left this person open to being suggested. */
+export function isEligible(r: Relationship, now: number): boolean {
+  return r.ring !== 'dormant' && !r.evergreen && (r.snoozedUntil === null || r.snoozedUntil <= now);
+}
+
 export interface WalkItem {
   relationship: Relationship;
   score: Score;
@@ -62,8 +67,7 @@ export function gardenWalk(
 ): WalkItem[] {
   const items: WalkItem[] = [];
   for (const r of rels.values()) {
-    if (r.ring === 'dormant' || r.evergreen) continue;
-    if (r.snoozedUntil !== null && r.snoozedUntil > now) continue;
+    if (!isEligible(r, now)) continue;
     const score = scores.get(r.contactId);
     if (score?.drifting) items.push({ relationship: r, score });
   }
