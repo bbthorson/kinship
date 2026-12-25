@@ -2,13 +2,16 @@ import { useLocalSearchParams } from 'expo-router';
 import { type ReactNode, useEffect, useState } from 'react';
 import { ActivityIndicator, KeyboardAvoidingView, ScrollView, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { capitalize, formatAddress, formatDate, formatLabel, mailUrl, mainNumber, mapUrl, smsUrl, telUrl, webUrl } from '../../contacts/format';
+import { capitalize, formatAddress, formatDate, formatLabel, mailUrl, mainNumber, mapUrl, telUrl, webUrl } from '../../contacts/format';
 import type { ContactDetail } from '../../contacts/model';
 import { loadDetail } from '../../contacts/native';
 import { milestone, type Occasion, today, upcoming, when } from '../../contacts/occasions';
 import { useContacts } from '../../contacts/provider';
+import { useJournal } from '../../journal/provider';
+import { CHANNELS } from '../../messaging/channels';
+import { useMessage } from '../../messaging/provider';
 import { Avatar } from '../../ui/avatar';
-import { LinkButton } from '../../ui/button';
+import { Button, LinkButton } from '../../ui/button';
 import { BlueskyAccount } from '../../ui/bluesky-account';
 import { Header } from '../../ui/header';
 import { Icon } from '../../ui/icon';
@@ -48,6 +51,10 @@ function Details({ contact, datesSkipped }: { contact: ContactDetail; datesSkipp
   const t = useTheme();
   const small = { color: t.accent, background: t.surface, style: { paddingHorizontal: 16, borderRadius: 24 } };
   const work = [contact.jobTitle, contact.department, contact.company].filter(Boolean).join(', ');
+  const message = useMessage();
+  const { state: journal } = useJournal();
+  const usualId = journal.status === 'ready' ? journal.journal.people.get(contact.id)?.messageWith : undefined;
+  const usual = CHANNELS.find((c) => c.id === usualId);
   const main = mainNumber(contact.phones);
   const address = contact.emails.find((e) => e.address)?.address;
   const occasions = upcoming([contact], today());
@@ -68,11 +75,17 @@ function Details({ contact, datesSkipped }: { contact: ContactDetail; datesSkipp
           {main ? (
             <>
               <LinkButton label="Call" icon="call" name={`Call ${main}`} url={telUrl(main)} color={t.onAccent} background={t.accent} style={{ flexGrow: 1, minHeight: 56 }} />
-              <LinkButton label="Message" icon="message" name={`Message ${main}`} url={smsUrl(main)} color={t.text} background={t.surface} style={{ flexGrow: 1, minHeight: 56 }} />
+              <Button label="Message" icon="message" name={`Message ${main}`} onPress={() => void message(contact, main)} color={t.text} background={t.surface} style={{ flexGrow: 1, minHeight: 56 }} />
             </>
           ) : address ? (
             <LinkButton label="Email" icon="mail" name={`Email ${address}`} url={mailUrl(address)} color={t.onAccent} background={t.accent} style={{ flexGrow: 1, minHeight: 56 }} />
           ) : null}
+        </View>
+      ) : null}
+      {main && usual ? (
+        <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: 10, paddingLeft: 4 }}>
+          <Text style={{ color: t.muted, fontSize: 15 }}>Messages open in {usual.id === 'sms' ? 'your texting app' : usual.label}</Text>
+          <Button label="Change" name="Change the messaging app" color={t.accent} background="transparent" style={{ paddingHorizontal: 4 }} onPress={() => void message(contact, main, { choose: true })} />
         </View>
       ) : null}
       {occasions.length > 0 ? (
@@ -90,7 +103,7 @@ function Details({ contact, datesSkipped }: { contact: ContactDetail; datesSkipp
             <Field key={p.id} label={formatLabel(p.label, 'Phone')} value={p.number}>
               {several ? (
                 <>
-                  <LinkButton label="Message" name={`Message ${p.number}`} url={smsUrl(p.number)} {...small} />
+                  <Button label="Message" name={`Message ${p.number}`} onPress={() => void message(contact, p.number)} {...small} />
                   <LinkButton label="Call" name={`Call ${p.number}`} url={telUrl(p.number)} {...small} />
                 </>
               ) : null}

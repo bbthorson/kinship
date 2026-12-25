@@ -14,6 +14,7 @@ export interface Person {
   lastTalkedAt: number | undefined;
   next: string | undefined;
   account: LinkedAccount | undefined;
+  messageWith: string | undefined;
   /** Newest first. */
   talks: Talk[];
 }
@@ -50,6 +51,7 @@ export function buildJournal(people: readonly VaultContact[], stored: readonly D
       // Contacts merged on the phone share these. The newest one wins.
       next: records.get(id)?.find((p) => p.next)?.next,
       account: records.get(id)?.find((p) => p.account)?.account,
+      messageWith: records.get(id)?.find((p) => p.messageWith)?.messageWith,
       talks: (talks.get(id) ?? []).sort((a, b) => b.at - a.at),
     };
     byContact.set(contact.id, person);

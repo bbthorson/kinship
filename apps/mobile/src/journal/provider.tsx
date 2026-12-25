@@ -31,6 +31,7 @@ interface JournalValue {
   /** Links a contact to an account, or unlinks it. */
   setAccount: (contact: Reachable, account: LinkedAccount | undefined) => Promise<void>;
   dismissAccount: (did: string) => Promise<void>;
+  setMessageWith: (contact: Reachable, channelId: string) => Promise<void>;
   notNow: (personId: string) => Promise<void>;
   backUp: (to: 'app' | 'folder') => Promise<boolean>;
   restore: (code: string) => Promise<RestoreResult>;
@@ -174,6 +175,7 @@ export function JournalProvider({ children }: { children: ReactNode }) {
         }),
       setNext: (contact: Reachable, next: string) => setDetail(contact, { next: next.trim() || undefined }, { next: undefined }),
       setAccount: (contact: Reachable, account: LinkedAccount | undefined) => setDetail(contact, { account }, { account: undefined }),
+      setMessageWith: (contact: Reachable, messageWith: string) => setDetail(contact, { messageWith }, { messageWith: undefined }),
       dismissAccount: (did: string) =>
         inTurn(async ({ store, saved: before }) => {
           const dismissedAccounts = [...new Set([...before.dismissedAccounts, did])];

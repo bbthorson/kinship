@@ -3,12 +3,12 @@
     "name": "Kinship",
     "slug": "kinship",
     "scheme": ["kinship", "audio.voxpop.kinship"],
-    "version": "0.4.0",
+    "version": "0.5.0",
     "platforms": ["android"],
     "userInterfaceStyle": "automatic",
     "android": {
       "package": "app.kinship.mobile",
-      "versionCode": 4,
+      "versionCode": 5,
       "allowBackup": false,
       "blockedPermissions": [
         "android.permission.WRITE_CONTACTS",
@@ -22,6 +22,7 @@
     "plugins": [
       "expo-router",
       "expo-contacts",
+      "./plugins/with-message-apps.js",
       "expo-secure-store",
       ["expo-sqlite", { "useSQLCipher": true }],
       [

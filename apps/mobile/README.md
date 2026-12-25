@@ -4,7 +4,7 @@ A contacts app for the contacts already on your phone (decision 0004). Contacts 
 search, call, message, email and map. Kinship adds rings, a log of when you last talked and what to ask next
 time, kept encrypted on the phone with a backup file (decision 0005). It asks for permission to read contacts
 and nothing else about them. Contacts are never uploaded. The app talks to the internet only for the optional
-Bluesky sign-in and account look-ups (decision 0007).
+Bluesky sign-in and account look-ups (decision 0007), including whether a linked person takes messages on Germ.
 
 ```bash
 npm run android -w @kinship/mobile   # needs the Android SDK and a phone or emulator
@@ -27,6 +27,7 @@ To get an installable APK without the Android SDK, build it on Expo's servers (t
   change how Kinship behaves (decision 0006).
 - `src/accounts/`: signing in, looking up accounts and pairing them with contacts. `api.ts`, `pair.ts` and
   `sources.ts` are tested without a phone; `oauth.ts` and `provider.tsx` touch it.
+- `src/messaging/`: which app Message opens. Add one in `channels.ts` (decision 0008).
 - `src/app/`: home (the next birthdays and other dates, favorites, who to say hello to), everyone (search and
   A–Z), a contact, Bluesky accounts, and backup. `src/ui/`: shared pieces.
 

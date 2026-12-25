@@ -2,7 +2,7 @@ import { Linking, Pressable, ToastAndroid, type ViewStyle } from 'react-native';
 import { Icon, type IconName } from './icon';
 import { Text } from './text';
 
-async function openUrl(url: string) {
+export async function openUrl(url: string) {
   try {
     await Linking.openURL(url);
   } catch {

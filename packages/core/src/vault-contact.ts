@@ -22,6 +22,8 @@ export const VaultContactSchema = z.object({
   next: z.string().max(2000).optional(),
   /** Confirmed by the user, never by Kinship on its own. */
   account: LinkedAccountSchema.optional(),
+  /** The messaging app to use for them, by its id. */
+  messageWith: z.string().max(100).optional(),
   createdAt: z.number().int(),
   updatedAt: z.number().int(),
 });

@@ -4,15 +4,16 @@ import { Pressable, ScrollView, ToastAndroid, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useAccount } from '../accounts/provider';
 import { uniqueBy } from '../contacts/duplicates';
-import { capitalize, mainNumber, smsUrl, telUrl } from '../contacts/format';
+import { capitalize, mainNumber, telUrl } from '../contacts/format';
 import type { ContactSummary } from '../contacts/model';
 import { firstName, headline, milestone, type Occasion, pickFeatured, today, upcoming, when } from '../contacts/occasions';
 import type { ReadyContacts } from '../contacts/provider';
 import { describeWhen, type Journal } from '../journal/journal';
 import { useJournal } from '../journal/provider';
 import { interactions, MAX_SUGGESTIONS, picked } from '../journal/setup';
+import { useMessage } from '../messaging/provider';
 import { Avatar } from '../ui/avatar';
-import { Button, LinkButton } from '../ui/button';
+import { Button, LinkButton, openUrl } from '../ui/button';
 import { ContactsGate } from '../ui/contacts-gate';
 import { Flower } from '../ui/flower';
 import { Icon } from '../ui/icon';
@@ -24,6 +25,7 @@ const COMING_UP = 3;
 function Featured({ occasion, onOpen }: { occasion: Occasion; onOpen: (id: string) => void }) {
   const t = useTheme();
   const { contact } = occasion;
+  const message = useMessage();
   const number = mainNumber(contact.phones);
   // Several contacts can share a first name, so the card always says who this is in full.
   const who = [firstName(contact) === contact.displayName ? undefined : contact.displayName, milestone(occasion)].filter(Boolean).join(' · ');
@@ -40,7 +42,7 @@ function Featured({ occasion, onOpen }: { occasion: Occasion; onOpen: (id: strin
       {number ? (
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10 }}>
           <LinkButton label="Call" icon="call" name={`Call ${contact.displayName}`} url={telUrl(number)} color={t.onCardStrong} background={t.cardStrong} />
-          <LinkButton label="Message" icon="message" name={`Message ${contact.displayName}`} url={smsUrl(number)} color={t.cardStrong} background={t.onCardStrong} />
+          <Button label="Message" icon="message" name={`Message ${contact.displayName}`} onPress={() => void message(contact, number)} color={t.cardStrong} background={t.onCardStrong} />
         </View>
       ) : null}
     </View>
@@ -81,11 +83,9 @@ function Favorite({ contact, onOpen }: { contact: ContactSummary; onOpen: (id: s
   );
 }
 
-/** How the app starts each kind of talk. */
-const START_URL = { call: telUrl, message: smsUrl };
-
 function Hello({ suggestion, onOpen, onNotNow }: { suggestion: Journal['suggestions'][number]; onOpen: (id: string) => void; onNotNow: (id: string) => void }) {
   const t = useTheme();
+  const message = useMessage();
   const { person, reason, ways } = suggestion;
   const { contact, lastTalkedAt } = person;
   const starts = uniqueBy(ways.flatMap((w) => interactions.get(w).start ?? []), (a, b) => a.via === b.via);
@@ -106,12 +106,12 @@ function Hello({ suggestion, onOpen, onNotNow }: { suggestion: Journal['suggesti
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10 }}>
         {starts.map(({ via, label }, i) =>
           number ? (
-            <LinkButton
+            <Button
               key={via}
               label={label}
               icon={via}
               name={`${label} ${contact.displayName}`}
-              url={START_URL[via](number)}
+              onPress={() => void (via === 'call' ? openUrl(telUrl(number)) : message(contact, number))}
               {...(i === 0 ? { color: t.onAccent, background: t.accent } : { color: t.text, background: t.background })}
             />
           ) : null,
