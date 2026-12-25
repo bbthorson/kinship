@@ -16,6 +16,8 @@
         "android.permission.WRITE_EXTERNAL_STORAGE"
       ]
     },
-    "plugins": ["expo-router", "expo-contacts"]
+    "plugins": ["expo-router", "expo-contacts"],
+    "owner": "bbthorson",
+    "extra": { "eas": { "projectId": "7631c494-bc3d-438d-bf07-e2194ca34de6" } }
   }
 }

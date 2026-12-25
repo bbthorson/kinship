@@ -12,6 +12,10 @@ npm run bundle -w @kinship/mobile    # JavaScript only, as CI does
 `expo-contacts` is native code, so use a build made with `npm run android`, not Expo Go. The `android/` folder is
 generated from `app.json`; don't edit it.
 
+To get an installable APK without the Android SDK, build it on Expo's servers (this uploads the code):
+`npx eas-cli build --platform android --profile preview`, from this folder. After any `eas` command, check
+`app.json`: `eas init` lists `WRITE_CONTACTS` as a permission there, which this version must not have.
+
 - `src/contacts/`: reading, validating, searching and grouping. Only `native.ts` and `provider.tsx` touch the
   phone, so the rest is tested without one.
 - `src/app/`: the two screens. `src/ui/`: shared pieces.
