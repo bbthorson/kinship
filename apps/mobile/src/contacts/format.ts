@@ -1,0 +1,37 @@
+import type { ContactDate, ContactDetail } from './model';
+
+/** "+44 (0)20…" is written for people: the (0) isn't dialled after a country code. */
+export const dropTrunkZero = (n: string): string => (n.trim().startsWith('+') ? n.replace(/\(0\)/, '') : n);
+
+// `#` must be escaped or a dial code is cut short.
+const phone = (n: string) => encodeURIComponent(dropTrunkZero(n).replace(/[^\d+*#,;]/g, '')).replace(/%2B/g, '+');
+export const telUrl = (number: string): string => `tel:${phone(number)}`;
+export const smsUrl = (number: string): string => `sms:${phone(number)}`;
+export const mailUrl = (address: string): string => `mailto:${encodeURIComponent(address).replace(/%40/g, '@')}`;
+export const mapUrl = (address: string): string => `geo:0,0?q=${encodeURIComponent(address.replace(/\n/g, ', '))}`;
+
+/** Only web links open. A contact synced from elsewhere could hold any scheme. */
+export function webUrl(url: string): string | null {
+  if (/^https?:\/\//i.test(url)) return url;
+  return /^[a-z][a-z0-9+.-]*:/i.test(url) ? null : `https://${url}`;
+}
+
+const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+export const formatDate = (d: ContactDate): string => `${d.day} ${MONTHS[d.month - 1]}${d.year ? ` ${d.year}` : ''}`;
+
+export function formatAddress(a: ContactDetail['addresses'][number]): string {
+  return [a.street, [a.city, a.region, a.postcode].filter(Boolean).join(' '), a.country].filter(Boolean).join('\n');
+}
+
+const LABELS: Record<string, string> = { faxwork: 'Work fax', faxhome: 'Home fax', otherfax: 'Other fax', companymain: 'Company main', workmobile: 'Work mobile', workpager: 'Work pager', ttytdd: 'TTY/TDD' };
+export function formatLabel(label: string | undefined, fallback: string): string {
+  if (!label) return fallback;
+  return LABELS[label.toLowerCase()] ?? label.charAt(0).toUpperCase() + label.slice(1);
+}
+
+export function initials(name: string): string {
+  const words = name.split(/\s+/).filter((w) => /^\p{L}/u.test(w));
+  const first = words[0];
+  const last = words.length > 1 ? words[words.length - 1] : undefined;
+  return [first, last].map((w) => (w ? String.fromCodePoint(w.codePointAt(0) ?? 0) : '')).join('').toUpperCase() || '#';
+}

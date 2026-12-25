@@ -1,0 +1,21 @@
+{
+  "expo": {
+    "name": "Kinship",
+    "slug": "kinship",
+    "scheme": "kinship",
+    "version": "0.1.0",
+    "platforms": ["android"],
+    "userInterfaceStyle": "automatic",
+    "android": {
+      "package": "app.kinship.mobile",
+      "allowBackup": false,
+      "blockedPermissions": [
+        "android.permission.WRITE_CONTACTS",
+        "android.permission.SYSTEM_ALERT_WINDOW",
+        "android.permission.READ_EXTERNAL_STORAGE",
+        "android.permission.WRITE_EXTERNAL_STORAGE"
+      ]
+    },
+    "plugins": ["expo-router", "expo-contacts"]
+  }
+}

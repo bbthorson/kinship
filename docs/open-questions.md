@@ -8,7 +8,7 @@ Vox Pop's `specs/organizations.md` § 5 (checked 2026-11-14) and the [space sync
 
 | # | Question | Answer |
 |---|---|---|
-| 1 | Kinship vs. Vox Pop's mobile contacts | Kinship **replaces** Vox Pop's contact management. See `apps/mobile/README.md` |
+| 1 | Kinship vs. Vox Pop's mobile contacts | A standalone Android app comes first (decision 0004). Vox Pop can adopt the packages later |
 | 2 | Which Spaces model to build against | The 2026-12-01 beta. Live-sync users are on a Bluesky PDS that supports it. Policy choice: decision 0003 |
 | 3 | `.vcf` fallback vs. zero PII | A sealed vCard: the issuer's phone encrypts it, the key travels in the URL fragment, the broker serves the ciphertext once. Built (`packages/core/src/sealed-vcf.ts`, `POST /i/:token/vcf`) |
 | 4 | Is there a Jetstream for spaces? | Yes, but Kinship doesn't need it: phones register for change notices and the broker relays them. Decision 0002 |

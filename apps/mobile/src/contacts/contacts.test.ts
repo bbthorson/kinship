@@ -1,0 +1,89 @@
+import { describe, expect, it } from 'vitest';
+import { formatAddress, formatDate, formatLabel, initials, mailUrl, mapUrl, telUrl, webUrl } from './format';
+import { parseDetail, parseSummaries } from './model';
+import { indexContacts, search } from './search';
+import { toSections } from './sections';
+
+const row = (id: string, fullName: string | null, over: Record<string, unknown> = {}) => ({ id, fullName, company: null, thumbnail: null, isFavourite: null, phones: [], emails: [], ...over });
+const phones = (number: string) => ({ phones: [{ id: 'p', label: 'mobile', number }] });
+
+describe('parseSummaries', () => {
+  it('names a contact by the best thing it has', () => {
+    const { contacts } = parseSummaries([
+      row('1', ' Ada '), row('2', '', { company: 'Acme' }), row('3', null, phones('123')),
+      row('4', null, { phones: null, emails: [{ id: 'e', label: null, address: 'a@b.c' }] }), row('5', null),
+    ]);
+    expect(contacts.map((c) => c.displayName)).toEqual(['Ada', 'Acme', '123', 'a@b.c', 'No name']);
+  });
+
+  it('counts unreadable rows and keeps the rest', () => {
+    const r = parseSummaries([row('1', 'Ada'), { fullName: 'no id' }, null]);
+    expect(r.contacts).toHaveLength(1);
+    expect(r.unreadable).toBe(2);
+  });
+});
+
+describe('parseDetail', () => {
+  it('drops an unreadable date but keeps the contact', () => {
+    const d = parseDetail('1', { ...row('1', 'Ada'), dates: [{ id: 'a', label: 'birthday', date: { month: 0, day: 5 } }, { id: 'b', label: 'birthday', date: { month: 12, day: 10 } }] });
+    expect(d?.dates.map((x) => x.date?.month)).toEqual([undefined, 12]);
+  });
+
+  it('returns null when there is nothing to read', () => expect(parseDetail('1', null)).toBeNull());
+});
+
+describe('search', () => {
+  const index = indexContacts(parseSummaries([
+    row('1', 'José García', phones('+44 7700 900123')),
+    row('2', 'Mary-Ann Jones', { company: 'Garden Co' }),
+    row('3', 'Bob Smith', { emails: [{ id: 'e', label: 'work', address: 'bob@garage.example' }] }),
+  ]).contacts);
+  const ids = (q: string) => search(index, q).map((c) => c.id);
+
+  it.each([
+    ['jose', ['1']], ['GARC jos', ['1']], ['ann', ['2']], ['mary-ann j', ['2']], ['garden', ['2']],
+    ['arcia', []], // the middle of a word is noise in a name
+    ['garage', ['3']], ['900 123', ['1']], ['07700 900', ['1']], ['+44 77', ['1']], ['-', []], ['zzz', []],
+  ])('%s', (q, expected) => expect(ids(q)).toEqual(expected));
+
+  it('returns everyone, sorted, for a blank query', () => expect(ids('  ')).toEqual(['3', '1', '2']));
+
+  it('puts names that start with the query first', () => {
+    const i = indexContacts(parseSummaries([row('1', 'Aaron Sam'), row('2', 'Sam Zed')]).contacts);
+    expect(search(i, 'sam').map((c) => c.id)).toEqual(['2', '1']);
+  });
+});
+
+describe('toSections', () => {
+  it('groups accents together, favourites first and symbols last, each letter once', () => {
+    const { contacts } = parseSummaries([row('1', '3D Print'), row('2', 'Élodie'), row('3', 'Eve', { isFavourite: true }), row('4', 'emma'), row('5', 'Ян')]);
+    expect(toSections(indexContacts(contacts)).map((s) => [s.title, s.data.map((c) => c.id)])).toEqual([
+      ['Favourites', ['3']], ['E', ['2', '4', '3']], ['Я', ['5']], ['#', ['1']],
+    ]);
+  });
+});
+
+describe('format', () => {
+  it('builds links that survive odd input', () => {
+    expect(telUrl('+44 (0) 7700-900')).toBe('tel:+447700900');
+    expect(telUrl('*#06#')).toBe('tel:*%2306%23');
+    expect(mailUrl('a+b@c.d?bcc=x@y.z')).toBe('mailto:a%2Bb@c.d%3Fbcc%3Dx@y.z');
+    expect(mapUrl('1 A St\nParis')).toBe('geo:0,0?q=1%20A%20St%2C%20Paris');
+  });
+
+  it('opens only web links', () => {
+    expect(webUrl('example.com/x')).toBe('https://example.com/x');
+    expect(webUrl('HTTP://a.b')).toBe('HTTP://a.b');
+    expect(webUrl('intent:#Intent;end')).toBeNull();
+    expect(webUrl('javascript:alert(1)')).toBeNull();
+  });
+
+  it('formats for people', () => {
+    expect(formatDate({ year: undefined, month: 12, day: 10 })).toBe('10 December');
+    expect(formatDate({ year: 1815, month: 12, day: 10 })).toBe('10 December 1815');
+    expect(formatLabel('faxWork', 'Phone')).toBe('Work fax');
+    expect(formatLabel(undefined, 'Phone')).toBe('Phone');
+    expect(formatAddress({ id: 'a', label: undefined, street: '1 A St', city: 'Paris', region: undefined, postcode: '75001', country: undefined })).toBe('1 A St\nParis 75001');
+    expect([initials('Ada King Lovelace'), initials('Cher'), initials('+44 77')]).toEqual(['AL', 'C', '#']);
+  });
+});

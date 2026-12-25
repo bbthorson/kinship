@@ -1,7 +1,7 @@
 # Kinship
 
-A portable contact layer and a relationship-gardening engine on AT Protocol Spaces, built to
-replace Vox Pop's contact management. "Kinship" and `app.kinship.*` are working names; this may
+A portable contact layer and a relationship-gardening engine on AT Protocol Spaces. The first client
+is an Android app that replaces the phone's contacts app. "Kinship" and `app.kinship.*` are working names; this may
 end up as a Vox Pop feature (`docs/open-questions.md` § Naming).
 The product spec is [`docs/prd.md`](docs/prd.md); what it leaves open is
 [`docs/open-questions.md`](docs/open-questions.md).
@@ -13,7 +13,7 @@ The product spec is [`docs/prd.md`](docs/prd.md); what it leaves open is
 | `packages/core` | shared | Grant Ledger (reference-counted revocation), invite schemas, sealed vCards, space refs, the NSID map |
 | `apps/broker` | 3. Edge Broker | Hono Worker on D1: capped invites, approval queue, revocation, the space access check, change notices, the one-time sealed-vCard page, atproto service-auth sign-in |
 | (part of the broker) | Live updates | Notices are received and listed; sending the push isn't built: `docs/decisions/0002-space-sync.md` |
-| `apps/mobile` | 2. Mobile client | No separate app: Vox Pop's mobile app adopts these packages. Plan in its README |
+| `apps/mobile` | 2. Mobile client | Android contacts app, read-only so far: `docs/decisions/0004-standalone-android-app.md` |
 
 ## Commands
 
