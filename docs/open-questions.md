@@ -1,8 +1,8 @@
 # Open questions
 
-Status as of 2026-11-19. Spaces facts come from Vox Pop's `specs/organizations.md` § 5
-(checked 2026-11-14) and the [space sync](https://atproto.com/blog/space-sync) post. Re-check
-after the 2026-12-01 beta docs are out.
+Status as of 2026-11-19, except where a section gives a later date. Spaces facts there come from Vox Pop's `specs/organizations.md` § 5
+(checked 2026-11-14) and the [space sync](https://atproto.com/blog/space-sync) post;
+"Beta specifics" below has the post-beta check.
 
 ## Settled
 
@@ -30,13 +30,37 @@ decided before Phase 1 publishes anything. If this becomes part of Vox Pop, the 
 is `audio.voxpop.contact.*` under the domain Vox Pop already holds. Until then, code refers to
 NSIDs only through `packages/core/src/nsid.ts`, so a rename touches that file and the lexicon JSON.
 
-### Beta specifics to verify after 2026-12-01
-- The OAuth scope that lets the broker call `putMembers` for auto bundles, and nothing more (decision 0003).
-- Whether the 100-member limit is per call or per space.
-- Sync-service method names, credential lifetime, cursor format (decision 0002). Where it runs
-  (Durable Object vs. container) depends on the SDK.
-- Space URI format: expected to move from `at://<authority>/space/…` to `at:space/<authority>/…`.
-  Store `{ authority, type, skey }`, not URI strings.
+### Beta specifics, checked 2026-12-25
+Read from the source, not tested against a live PDS:
+[Bulletin](https://github.com/bluesky-social/bulletin) at `d2988c4` (Bluesky's example app),
+[proposal 0016](https://github.com/bluesky-social/proposals/tree/main/0016-permissioned-data) and
+`bluesky-social/atproto` at `6470e09`.
+
+- **Space URI:** `at:space/<authority>/<type>/<skey>`; a record adds `/<author>/<collection>/<rkey>`.
+- **Space-type lexicon:** `defs.main` is `{ "type": "space", "key", "title", "description", "collections" }`.
+  `lexicons/README.md` was waiting for this.
+- **100 members is per call** (`putMembers`, `removeMembers`). No per-space limit is stated.
+- **Lifetimes:** delegation token 60 s, single use. Space credential 10 min by default, 60 max. A
+  removed member can therefore keep reading for about 10 minutes, unless the host sends
+  `notifyCredentialsRevoked`, which is optional.
+- **Sync:** `com.atproto.space.authorizeSpaceSync` returns the credential and can register a notify
+  endpoint; `notifySpaceUpdate` reports revisions, never record data; `listWriters` takes the last
+  space revision (a TID) as its cursor, good for 72 hours.
+- **Membership scope:** `manage=update` allows `putMembers` / `removeMembers`, but also `updateSpace`
+  (which can set `publicRead`) and `removeWriter`. A scope always carries an `action` too, and the
+  narrowest, `read_self`, reads the issuer's own records.
+
+Two decisions rest on assumptions these change. Neither has been revised yet:
+- **0003, auto bundles.** The scope it hopes for ("change the membership ... and nothing else")
+  doesn't exist. The narrowest, `space:app.kinship.space.channel?action=read_self&manage=update`, would
+  let the broker read the issuer's phone number or make the space public. The managing-app check it
+  called unpublished now is: `com.atproto.managedspace.checkAccess`, service auth from the
+  authority, returns `{ read, write }`. The broker would hold no issuer token, but must be up
+  whenever a credential is issued.
+- **0002, sync service.** An expired registration still gets one reliably delivered "expired"
+  notice at the next update, so rarely edited spaces needn't be kept alive. The phone could
+  call `authorizeSpaceSync` itself with Kinship's endpoint in `notify`; Kinship would then turn notices
+  into silent pushes and hold no credentials or contact data. Inferred from the spec; try it first.
 
 ### Space count
 One space per channel plus one per context means a two-bundle grant is perhaps 4–6 spaces per
