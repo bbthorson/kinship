@@ -4,3 +4,6 @@ export * from './sealed-vcf';
 export * from './nsid';
 export * from './space-ref';
 export * from './watch';
+export * from './tid';
+export * from './vault-contact';
+export * from './backup';

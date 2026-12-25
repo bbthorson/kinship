@@ -1,6 +1,6 @@
-import { useLocalSearchParams, useRouter } from 'expo-router';
+import { useLocalSearchParams } from 'expo-router';
 import { type ReactNode, useEffect, useState } from 'react';
-import { ActivityIndicator, Pressable, ScrollView, View } from 'react-native';
+import { ActivityIndicator, KeyboardAvoidingView, ScrollView, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { capitalize, formatAddress, formatDate, formatLabel, mailUrl, mainNumber, mapUrl, smsUrl, telUrl, webUrl } from '../../contacts/format';
 import type { ContactDetail } from '../../contacts/model';
@@ -9,7 +9,9 @@ import { milestone, type Occasion, today, upcoming, when } from '../../contacts/
 import { useContacts } from '../../contacts/provider';
 import { Avatar } from '../../ui/avatar';
 import { LinkButton } from '../../ui/button';
+import { Header } from '../../ui/header';
 import { Icon } from '../../ui/icon';
+import { KeepInTouch } from '../../ui/keep-in-touch';
 import { Message } from '../../ui/message';
 import { Text } from '../../ui/text';
 import { useTheme } from '../../ui/theme';
@@ -77,6 +79,7 @@ function Details({ contact, datesSkipped }: { contact: ContactDetail; datesSkipp
           {occasions.map((o) => <DateTile key={`${o.label} ${o.days}`} occasion={o} />)}
         </View>
       ) : null}
+      <KeepInTouch contact={contact} />
       {datesSkipped ? <Text style={{ color: t.muted, fontSize: 14, marginTop: 10 }}>This contact has a date Kinship can't read.</Text> : null}
       <View style={{ marginTop: 22 }}>
         {contact.note ? <Field label="Note" value={contact.note} /> : null}
@@ -129,7 +132,6 @@ const milestoneKnown = (occasions: readonly Occasion[]) => occasions.some((o) =>
 
 export default function ContactScreen() {
   const t = useTheme();
-  const router = useRouter();
   const insets = useSafeAreaInsets();
   const { id } = useLocalSearchParams<{ id: string }>();
   const { revision } = useContacts();
@@ -148,24 +150,23 @@ export default function ContactScreen() {
 
   return (
     <View style={{ flex: 1, paddingTop: insets.top }}>
-      <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingHorizontal: 8, minHeight: 56 }}>
-        <Pressable accessibilityRole="button" accessibilityLabel="Back" onPress={() => router.back()} style={{ width: 48, height: 48, alignItems: 'center', justifyContent: 'center' }}>
-          <Icon name="back" color={t.text} size={24} />
-        </Pressable>
+      <Header>
         {loaded?.contact.isFavourite ? (
           <View accessible accessibilityLabel="Favorite" style={{ width: 48, height: 48, alignItems: 'center', justifyContent: 'center' }}>
             <Icon name="star" color={t.star} filled />
           </View>
         ) : null}
-      </View>
+      </Header>
       {loaded === undefined ? (
         <ActivityIndicator style={{ flex: 1 }} color={t.accent} accessibilityLabel="Loading contact" />
       ) : loaded === null ? (
         <Message title="Couldn't open this contact" body="It may have been deleted or merged with another contact." />
       ) : (
-        <ScrollView contentContainerStyle={{ paddingHorizontal: 20, paddingTop: 4, paddingBottom: insets.bottom + 24 }}>
-          <Details {...loaded} />
-        </ScrollView>
+        <KeyboardAvoidingView behavior="padding" style={{ flex: 1 }}>
+          <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingHorizontal: 20, paddingTop: 4, paddingBottom: insets.bottom + 24 }}>
+            <Details {...loaded} />
+          </ScrollView>
+        </KeyboardAvoidingView>
       )}
     </View>
   );

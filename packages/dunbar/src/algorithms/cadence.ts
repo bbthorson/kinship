@@ -49,7 +49,10 @@ function create(p: CadenceParams): VitalityAlgorithm<null> {
         const interval = (r.customHalfLifeDays ?? p.intervalDays[r.ring]) * DAY_MS;
         const since = r.lastInteractionAt ?? r.firstSeenAt;
         let elapsed = Math.max(0, now - since);
-        if (r.snoozedUntil !== null) elapsed = Math.max(0, now - Math.max(since, r.snoozedUntil));
+        // A snooze pauses the clock. It doesn't restart it.
+        if (r.snoozedFrom !== null && r.snoozedUntil !== null) {
+          elapsed = Math.max(0, r.snoozedFrom - since) + Math.max(0, now - Math.max(since, r.snoozedUntil));
+        }
         const score = 100 * Math.min(1, Math.max(0, 1 - elapsed / (2 * interval)));
         scores.set(r.contactId, { score, drifting: elapsed > interval * p.driftAfter });
       }
@@ -60,7 +63,7 @@ function create(p: CadenceParams): VitalityAlgorithm<null> {
 
 export const cadenceAlgorithm: AlgorithmDefinition<CadenceParams, null> = {
   id: 'app.kinship.algorithm.cadence',
-  version: 1,
+  version: 2,
   label: 'Cadence',
   description: 'No scores to game: a contact drifts when you have gone longer than their ring expects without talking.',
   params: CadenceParams,

@@ -34,4 +34,13 @@ describe('cadence', () => {
     ];
     expect(algo.fold(events, { now: T0 + 35 * DAY_MS }).scores.get('c1')!.drifting).toBe(false);
   });
+
+  it('resumes after a snooze instead of starting over', () => {
+    const events = [
+      ev({ type: 'tier_set', ring: 'support', at: T0 }),
+      ev({ type: 'interaction', kind: 'dm_thread', at: T0 }),
+      ev({ type: 'snooze', days: 7, at: T0 + 8 * DAY_MS }),
+    ];
+    expect(algo.fold(events, { now: T0 + 16 * DAY_MS }).scores.get('c1')!.drifting).toBe(true);
+  });
 });

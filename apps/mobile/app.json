@@ -3,12 +3,12 @@
     "name": "Kinship",
     "slug": "kinship",
     "scheme": "kinship",
-    "version": "0.2.0",
+    "version": "0.3.0",
     "platforms": ["android"],
     "userInterfaceStyle": "automatic",
     "android": {
       "package": "app.kinship.mobile",
-      "versionCode": 2,
+      "versionCode": 3,
       "allowBackup": false,
       "blockedPermissions": [
         "android.permission.WRITE_CONTACTS",
@@ -20,6 +20,8 @@
     "plugins": [
       "expo-router",
       "expo-contacts",
+      "expo-secure-store",
+      ["expo-sqlite", { "useSQLCipher": true }],
       [
         "expo-font",
         {

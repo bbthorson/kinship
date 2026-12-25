@@ -10,24 +10,29 @@ async function openUrl(url: string) {
   }
 }
 
-/** A pill that opens another app: the dialer, messages, email or maps. */
-export function LinkButton({ label, name, icon, url, color, background, style }: {
+interface ButtonProps {
   label: string;
   /** What a screen reader says, such as "Call Nora". */
-  name: string;
+  name?: string;
   icon?: IconName;
-  url: string;
   color: string;
   background: string;
+  disabled?: boolean;
+  /** Whether this is the chosen one of several. */
+  selected?: boolean;
   style?: ViewStyle;
-}) {
+}
+
+export function Button({ label, name, icon, color, background, disabled = false, selected, style, onPress }: ButtonProps & { onPress: () => void }) {
   return (
     <Pressable
-      accessibilityRole="button"
-      accessibilityLabel={name}
-      onPress={() => void openUrl(url)}
+      accessibilityRole={selected === undefined ? 'button' : 'radio'}
+      accessibilityState={selected === undefined ? { disabled } : { disabled, checked: selected }}
+      accessibilityLabel={name ?? label}
+      disabled={disabled}
+      onPress={onPress}
       style={({ pressed }) => [
-        { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, minHeight: 48, paddingHorizontal: 18, borderRadius: 28, backgroundColor: background, opacity: pressed ? 0.75 : 1 },
+        { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, minHeight: 48, paddingHorizontal: 18, borderRadius: 28, backgroundColor: background, opacity: disabled ? 0.5 : pressed ? 0.75 : 1 },
         style,
       ]}
     >
@@ -35,4 +40,9 @@ export function LinkButton({ label, name, icon, url, color, background, style }:
       <Text style={{ color, fontSize: 16, fontWeight: '600' }}>{label}</Text>
     </Pressable>
   );
+}
+
+/** A pill that opens another app: the dialer, messages, email or maps. */
+export function LinkButton({ url, ...props }: ButtonProps & { name: string; url: string }) {
+  return <Button {...props} onPress={() => void openUrl(url)} />;
 }

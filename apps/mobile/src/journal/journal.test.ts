@@ -1,0 +1,153 @@
+import { DatabaseSync } from 'node:sqlite';
+import type { VaultContact } from '@kinship/core';
+import { DAY_MS, type DunbarEvent } from '@kinship/dunbar';
+import { describe, expect, it } from 'vitest';
+import { parseSummaries } from '../contacts/model';
+import { buildJournal, describeWhen, type EventDraft, planRing, planSnooze, planTalk, ringMembers } from './journal';
+import { matchPeople, staleDetails } from './match';
+import { type Db, JournalStore } from './store';
+
+const NOW = new Date(2027, 0, 5, 12).getTime(); // a Tuesday
+
+const contact = (id: string, name: string, number?: string, email?: string) => ({
+  id, fullName: name, phones: number ? [{ id: 'p', label: 'mobile', number }] : [], emails: email ? [{ id: 'e', label: 'home', address: email }] : [],
+});
+const contacts = (...rows: ReturnType<typeof contact>[]) => parseSummaries(rows).contacts;
+const uuid = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
+const person = (n: number, name: string, over: Partial<VaultContact> = {}): VaultContact => ({ id: uuid(n), name, phones: [], emails: [], createdAt: n, updatedAt: n, ...over });
+
+let seq = 0;
+const stamp = (drafts: readonly EventDraft[]): DunbarEvent[] => drafts.map((d) => ({ ...d, tid: `3l${String(seq++).padStart(11, '0')}` }));
+
+describe('matchPeople', () => {
+  const nora = person(1, 'Nora Whitfield', { nativeId: '7', phones: ['+1 414-555-0142'] });
+  const found = (p: VaultContact, ...rows: ReturnType<typeof contact>[]) => matchPeople([p], contacts(...rows)).contactOf.get(p.id)?.id;
+
+  it.each<[string, ReturnType<typeof contact>[], string | undefined]>([
+    ['by id, after a rename', [contact('7', 'Nora Smith', '4145550142')], '7'],
+    ['by id, after a new number', [contact('7', 'Nora Whitfield', '9995550100')], '7'],
+    ['on a new phone, by number', [contact('9', 'Nora Whitfield', '(414) 555-0142'), contact('7', 'Someone Else', '1')], '9'],
+    ['on a new phone, after a rename', [contact('9', 'Nora Smith', '4145550142')], '9'],
+    ['not someone else on the same number', [contact('9', 'Walt Whitfield', '4145550142')], undefined],
+    ['not a namesake with other details', [contact('9', 'Nora Whitfield', '9995550100')], undefined],
+    ['by name when there is nothing to compare', [contact('9', 'Nora Whitfield')], '9'],
+    ['not when two fit', [contact('8', 'Nora Whitfield', '4145550142'), contact('9', 'Nora Whitfield', '4145550142')], undefined],
+  ])('%s', (_, rows, expected) => expect(found(nora, ...rows)).toBe(expected));
+
+  it('joins two people whose contacts were merged, and leaves their saved details alone', () => {
+    const people = [person(1, 'Nora W', { nativeId: '7', phones: ['4145550142'] }), person(2, 'Nora W', { nativeId: '8', emails: ['n@x.example'] })];
+    const m = matchPeople(people, contacts(contact('7', 'Nora W', '4145550142', 'N@x.example')));
+    expect(m.canonical).toEqual(new Map([[uuid(1), uuid(1)], [uuid(2), uuid(1)]]));
+    expect(staleDetails(people, m)).toEqual([]);
+  });
+
+  it('refreshes saved details that changed', () => {
+    const m = matchPeople([nora], contacts(contact('7', 'Nora Smith', '4145550142')));
+    expect(staleDetails([nora], m)).toMatchObject([{ id: nora.id, name: 'Nora Smith', phones: ['4145550142'] }]);
+    const fresh = staleDetails([nora], m);
+    expect(staleDetails(fresh, matchPeople(fresh, contacts(contact('7', 'Nora Smith', '4145550142'))))).toEqual([]);
+  });
+});
+
+describe('journal', () => {
+  const list = contacts(contact('7', 'Nora W', '4145550142'), contact('8', 'Jun P', '4145550143'));
+  const people = [person(1, 'Nora W', { nativeId: '7', phones: ['4145550142'], next: 'Swim lessons' }), person(2, 'Jun P', { nativeId: '8', phones: ['4145550143'] })];
+
+  it('never suggests someone you only logged a talk with', () => {
+    const events = stamp(planTalk(new Map(), uuid(1), 'call_long', NOW - 900 * DAY_MS, NOW - 900 * DAY_MS));
+    const j = buildJournal(people, events, list, NOW);
+    expect(j.people.get('7')).toMatchObject({ ring: 'dormant', next: 'Swim lessons', lastTalkedAt: NOW - 900 * DAY_MS });
+    expect(j.hello).toEqual([]);
+  });
+
+  it('suggests someone in a ring once it has been too long, until you say not now', () => {
+    const at = NOW - 10 * DAY_MS;
+    const plan = planRing(new Map(), uuid(1), 'support', at);
+    const events = stamp(plan.ok ? plan.events : []);
+    expect(buildJournal(people, events, list, at).hello).toEqual([]);
+    expect(buildJournal(people, events, list, NOW).hello.map((p) => p.contact.id)).toEqual(['7']);
+    const later = [...events, ...stamp(planSnooze(uuid(1), NOW))];
+    expect(buildJournal(people, later, list, NOW + DAY_MS).hello).toEqual([]);
+    expect(buildJournal(people, later, list, NOW + 8 * DAY_MS).hello).toHaveLength(1);
+    // Not in the phone's contacts, so there's nobody to suggest.
+    expect(buildJournal(people, events, [], NOW)).toMatchObject({ hello: [], matches: { missing: [{ id: uuid(1) }, { id: uuid(2) }] } });
+  });
+
+  it('names everyone in a ring, even people no longer in the contacts', () => {
+    const events = stamp([1, 2].map((n) => ({ type: 'tier_set', ring: 'support', contactId: uuid(n), at: NOW })));
+    const j = buildJournal(people, events, list.filter((c) => c.id === '7'), NOW);
+    expect(ringMembers(j, people, 'support')).toEqual([{ id: uuid(2), name: 'Jun P' }, { id: uuid(1), name: 'Nora W' }]);
+  });
+
+  it('keeps a full ring full, moving the person you name outward', () => {
+    const rels = buildJournal([], stamp([1, 2, 3, 4, 5].map((n) => ({ type: 'tier_set', ring: 'support', contactId: uuid(n), at: NOW }))), [], NOW).relationships;
+    expect(planRing(rels, uuid(6), 'support', NOW)).toEqual({ ok: false, reason: 'full' });
+    expect(planRing(rels, uuid(6), 'support', NOW, uuid(3))).toMatchObject({ ok: true, events: [{ contactId: uuid(3), ring: 'sympathy' }, { contactId: uuid(6), ring: 'support' }] });
+  });
+
+  it.each([[0, 'today'], [1, 'yesterday'], [2, 'on Sunday'], [12, '12 days ago'], [50, 'in November'], [700, 'in February 2025']])('%i days', (days, text) => {
+    expect(describeWhen(NOW - days * DAY_MS, NOW, 'en-US')).toBe(text);
+  });
+});
+
+describe('JournalStore', () => {
+  function nodeDb(): Db {
+    const db = new DatabaseSync(':memory:');
+    return {
+      exec: async (sql) => db.exec(sql),
+      run: async (sql, params) => void db.prepare(sql).run(...params),
+      all: async (sql) => db.prepare(sql).all(),
+    };
+  }
+  const talk = (tid: string): DunbarEvent => ({ tid, type: 'interaction', kind: 'call_long', contactId: uuid(1), at: NOW });
+
+  it('saves, updates and reopens', async () => {
+    const db = nodeDb();
+    const store = await JournalStore.open(db);
+    await Promise.all([store.save([person(1, 'Nora')], [talk('a')]), store.save([person(1, 'Nora W', { updatedAt: 9 })], [talk('b')])]);
+    const again = await JournalStore.open(db);
+    expect(await again.load()).toMatchObject({ people: [{ name: 'Nora W' }], events: [{ tid: 'a' }, { tid: 'b' }], unreadable: 0 });
+  });
+
+  it('saves all of a change or none of it', async () => {
+    const store = await JournalStore.open(nodeDb());
+    await store.save([], [talk('a')]);
+    await expect(store.save([person(1, 'Nora')], [talk('b'), talk('a')])).rejects.toThrow();
+    expect(await store.load()).toMatchObject({ people: [], events: [{ tid: 'a' }] });
+    await store.save([], [talk('c')]); // and still works afterwards
+  });
+
+  it('merges a backup without undoing newer changes or removals', async () => {
+    const store = await JournalStore.open(nodeDb());
+    await store.save([person(1, 'New', { updatedAt: 9 })], [talk('a'), talk('b')]);
+    await store.removeEvent('a');
+    await store.merge({ people: [person(1, 'Old', { updatedAt: 5 }), person(2, 'Jun')], events: [talk('a'), talk('b'), talk('c')] });
+    const data = await store.load();
+    expect(data.people.map((p) => p.name).sort()).toEqual(['Jun', 'New']);
+    expect(data.events.map((e) => e.tid)).toEqual(['b', 'c']);
+  });
+
+  it('counts a damaged row and keeps the rest', async () => {
+    const db = nodeDb();
+    const store = await JournalStore.open(db);
+    await store.save([person(1, 'Nora')], [talk('a')]);
+    await db.run("INSERT INTO event (tid, json) VALUES ('z', '{')", []);
+    expect(await store.load()).toMatchObject({ events: [{ tid: 'a' }], unreadable: 1 });
+  });
+
+  it('refuses a journal from a newer version', async () => {
+    const db = nodeDb();
+    await db.exec('PRAGMA user_version = 99');
+    await expect(JournalStore.open(db)).rejects.toThrow('newer version');
+  });
+
+  it('remembers the last backup and the code', async () => {
+    const store = await JournalStore.open(nodeDb());
+    expect(await store.lastBackupAt()).toBeUndefined();
+    await store.setLastBackupAt(NOW);
+    expect(await store.lastBackupAt()).toBe(NOW);
+    expect(await store.recoveryCode()).toBeUndefined();
+    await store.setRecoveryCode('ABCD');
+    expect(await store.recoveryCode()).toBe('ABCD');
+  });
+});

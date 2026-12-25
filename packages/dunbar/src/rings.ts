@@ -20,7 +20,7 @@ export type PromotionCheck =
 
 /**
  * One-in, one-out: moving a contact into a full ring requires naming a current
- * member to repot one ring outward. The caller turns an ok result into two
+ * member to repot outward, into the nearest ring with room. The caller turns an ok result into two
  * `tier_set` events (repot first, then the promotion).
  */
 export function checkPromotion(
@@ -32,11 +32,16 @@ export function checkPromotion(
   const c = rels.get(contactId);
   if (!c) return { ok: false, reason: 'unknown_contact' };
   if (c.ring === to) return { ok: true, repot: null };
-  if (ringCounts(rels.values())[to] < RING_CAPS[to]) return { ok: true, repot: null };
+  const counts = ringCounts(rels.values());
+  if (counts[to] < RING_CAPS[to]) return { ok: true, repot: null };
   if (!repotContactId) return { ok: false, reason: 'ring_full_needs_repot' };
   const victim = rels.get(repotContactId);
   if (!victim || victim.ring !== to) return { ok: false, reason: 'repot_not_in_ring' };
-  return { ok: true, repot: { contactId: repotContactId, to: outerRing(to) } };
+  // The contact being promoted may be leaving one of these rings, which frees its place.
+  counts[c.ring]--;
+  let out = outerRing(to);
+  while (counts[out] >= RING_CAPS[out]) out = outerRing(out);
+  return { ok: true, repot: { contactId: repotContactId, to: out } };
 }
 
 export interface WalkItem {

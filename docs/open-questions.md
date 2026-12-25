@@ -71,7 +71,8 @@ caller's `#atproto` key from PLC or host-level `did:web`, bound to a method by `
   documents are refused, not half-supported.
 
 ### Vault key recovery
-A recovery phrase as the floor. Passkey PRF wrapping needs PRF support from both platforms' passkey
+Backup files use a generated 24-character recovery code (decision 0005). Whether the synced vault uses the
+same code is still open. A recovery phrase as the floor. Passkey PRF wrapping needs PRF support from both platforms' passkey
 providers.
 
 ### Sealed vCard on React Native

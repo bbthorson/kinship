@@ -1,8 +1,9 @@
 # Kinship for Android
 
-A contacts app for the contacts already on your phone (decision 0004). This version is **read-only**: browse,
-search, call, message, email and map. It asks for permission to read contacts and nothing else about them,
-and sends them nowhere.
+A contacts app for the contacts already on your phone (decision 0004). Contacts are **read-only**: browse,
+search, call, message, email and map. Kinship adds rings, a log of when you last talked and what to ask next
+time, kept encrypted on the phone with a backup file (decision 0005). It asks for permission to read contacts
+and nothing else about them. Nothing leaves the phone unless you send a backup file somewhere.
 
 ```bash
 npm run android -w @kinship/mobile   # needs the Android SDK and a phone or emulator
@@ -18,8 +19,11 @@ To get an installable APK without the Android SDK, build it on Expo's servers (t
 
 - `src/contacts/`: reading, validating, searching and grouping. Only `native.ts` and `provider.tsx` touch the
   phone, so the rest is tested without one.
-- `src/app/`: home (the next birthdays and other dates, then favorites), everyone (search and A–Z), and a
-  contact. `src/ui/`: shared pieces.
+- `src/journal/`: what Kinship itself stores. `journal.ts` (rings, talks, suggestions), `match.ts` (finding
+  people again) and `store.ts` (SQL) are tested without a phone; `db.ts`, `backup-file.ts` and `provider.tsx`
+  touch it.
+- `src/app/`: home (the next birthdays and other dates, favorites, who to say hello to), everyone (search and
+  A–Z), a contact, and backup. `src/ui/`: shared pieces.
 
 `expo-contacts` fails a whole request if one contact has a date in an unusual format. So dates are always read
 separately, through `read-around.ts`, which skips only the contacts responsible.

@@ -13,7 +13,7 @@ The product spec is [`docs/prd.md`](docs/prd.md); what it leaves open is
 | `packages/core` | shared | Grant Ledger (reference-counted revocation), invite schemas, sealed vCards, space refs, the NSID map |
 | `apps/broker` | 3. Edge Broker | Hono Worker on D1: capped invites, approval queue, revocation, the space access check, change notices, the one-time sealed-vCard page, atproto service-auth sign-in |
 | (part of the broker) | Live updates | Notices are received and listed; sending the push isn't built: `docs/decisions/0002-space-sync.md` |
-| `apps/mobile` | 2. Mobile client | Android contacts app, read-only so far: `docs/decisions/0004-standalone-android-app.md` |
+| `apps/mobile` | 2. Mobile client | Android contacts app: contacts are read-only, with rings, a talk log, suggestions and an encrypted backup file. Decisions 0004 and 0005 |
 
 ## Commands
 

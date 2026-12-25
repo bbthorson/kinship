@@ -1,13 +1,15 @@
 import { Link, useRouter } from 'expo-router';
 import { useMemo } from 'react';
-import { Pressable, ScrollView, View } from 'react-native';
+import { Pressable, ScrollView, ToastAndroid, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { capitalize, mainNumber, smsUrl, telUrl } from '../contacts/format';
 import type { ContactSummary } from '../contacts/model';
 import { firstName, headline, milestone, type Occasion, pickFeatured, today, upcoming, when } from '../contacts/occasions';
 import type { ReadyContacts } from '../contacts/provider';
+import { describeWhen, type Person } from '../journal/journal';
+import { useJournal } from '../journal/provider';
 import { Avatar } from '../ui/avatar';
-import { LinkButton } from '../ui/button';
+import { Button, LinkButton } from '../ui/button';
 import { ContactsGate } from '../ui/contacts-gate';
 import { Flower } from '../ui/flower';
 import { Icon } from '../ui/icon';
@@ -15,6 +17,7 @@ import { Text } from '../ui/text';
 import { useTheme } from '../ui/theme';
 
 const COMING_UP = 3;
+const HELLO = 2;
 
 function Featured({ occasion, onOpen }: { occasion: Occasion; onOpen: (id: string) => void }) {
   const t = useTheme();
@@ -76,6 +79,42 @@ function Favorite({ contact, onOpen }: { contact: ContactSummary; onOpen: (id: s
   );
 }
 
+function Hello({ person, onOpen, onNotNow }: { person: Person; onOpen: (id: string) => void; onNotNow: (id: string) => void }) {
+  const t = useTheme();
+  const { contact, lastTalkedAt } = person;
+  const number = mainNumber(contact.phones);
+  return (
+    <View style={{ borderRadius: 24, backgroundColor: t.surface, padding: 16, gap: 14 }}>
+      <Pressable accessibilityRole="button" accessibilityHint="Opens this contact" onPress={() => onOpen(contact.id)} style={{ flexDirection: 'row', alignItems: 'center', gap: 14 }}>
+        <Avatar name={contact.displayName} uri={contact.thumbnail} size={56} />
+        <View style={{ flex: 1, gap: 2 }}>
+          <Text style={{ fontSize: 18, fontWeight: '600' }}>Say hello to {contact.displayName}?</Text>
+          <Text style={{ color: t.muted, fontSize: 15 }}>
+            {lastTalkedAt === undefined ? "You haven't logged a talk yet" : `You last talked ${describeWhen(lastTalkedAt, Date.now())}`}
+          </Text>
+          {person.next ? <Text numberOfLines={2} style={{ color: t.muted, fontSize: 15 }}>Ask about: {person.next}</Text> : null}
+        </View>
+      </Pressable>
+      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10 }}>
+        {number ? (
+          <>
+            <LinkButton label="Message" icon="message" name={`Message ${contact.displayName}`} url={smsUrl(number)} color={t.onAccent} background={t.accent} />
+            <LinkButton label="Call" icon="call" name={`Call ${contact.displayName}`} url={telUrl(number)} color={t.text} background={t.background} />
+          </>
+        ) : null}
+        <Button label="Not now" name={`Not now for ${contact.displayName}`} color={t.muted} background="transparent" onPress={() => onNotNow(person.id)} />
+      </View>
+    </View>
+  );
+}
+
+function backupStatus(state: ReturnType<typeof useJournal>['state']): string {
+  if (state.status === 'loading') return '';
+  if (state.status === 'error') return "Kinship can't open your rings and notes";
+  if (state.lastBackupAt !== undefined) return `Last backup made ${describeWhen(state.lastBackupAt, Date.now())}`;
+  return state.people.length > 0 ? 'Your rings and notes are only on this phone' : 'Restore rings and notes from another phone';
+}
+
 function Home({ index, datesSkipped }: ReadyContacts) {
   const t = useTheme();
   const router = useRouter();
@@ -89,6 +128,9 @@ function Home({ index, datesSkipped }: ReadyContacts) {
     const first = pickFeatured(all);
     return { favorites: contacts.filter((c) => c.isFavourite), featured: first, next: all.filter((o) => o !== first).slice(0, COMING_UP) };
   }, [index]);
+
+  const { state: journal, notNow } = useJournal();
+  const hello = journal.status === 'ready' ? journal.journal.hello.slice(0, HELLO) : [];
 
   const heading = { fontSize: 17, fontWeight: '600' } as const;
   return (
@@ -120,6 +162,20 @@ function Home({ index, datesSkipped }: ReadyContacts) {
             <Text style={{ color: t.muted, lineHeight: 24 }}>Star someone in your phone's contacts app and they'll show up here.</Text>
           )}
         </View>
+        {hello.length > 0 ? (
+          <View style={{ gap: 14 }}>
+            <Text accessibilityRole="header" style={heading}>It's been a while</Text>
+            {hello.map((p) => (
+              <Hello key={p.id} person={p} onOpen={open} onNotNow={(id) => void notNow(id).catch(() => ToastAndroid.show("Couldn't save that", ToastAndroid.SHORT))} />
+            ))}
+          </View>
+        ) : null}
+        <Link href="/backup" asChild>
+          <Pressable accessibilityRole="button" style={{ minHeight: 56, justifyContent: 'center', borderTopWidth: 1, borderTopColor: t.line, paddingTop: 16 }}>
+            <Text style={{ fontWeight: '600' }}>Backup</Text>
+            <Text style={{ color: t.muted, fontSize: 15 }}>{backupStatus(journal)}</Text>
+          </Pressable>
+        </Link>
         {datesSkipped > 0 ? (
           <Text style={{ color: t.muted, fontSize: 14 }}>
             {datesSkipped === 1 ? "1 contact has a date Kinship can't read." : `${datesSkipped} contacts have a date Kinship can't read.`}
