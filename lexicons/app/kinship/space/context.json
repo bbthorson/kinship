@@ -1,0 +1,15 @@
+{
+  "lexicon": 1,
+  "id": "app.kinship.space.context",
+  "defs": {
+    "main": {
+      "type": "space",
+      "key": "tid",
+      "title": "Contact profiles",
+      "description": "How you appear in one part of your life, shared with people you choose.",
+      "collections": [
+        "app.kinship.card.context"
+      ]
+    }
+  }
+}

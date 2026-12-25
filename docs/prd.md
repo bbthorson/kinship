@@ -10,7 +10,9 @@ Target protocol milestone: AT Protocol Spaces Public Beta (2026-12-01). Target e
 > Recorded as received on 2026-11-19. Where it conflicts with `docs/open-questions.md` or a
 > decision in `docs/decisions/`, those win. Since then: Kinship replaces Vox Pop's contact
 > management instead of shipping its own app; scoring is replaceable (decision 0001); live sync
-> goes through a space sync service (0002); channel and context spaces are member spaces (0003).
+> is a change notice the broker relays to the phone, which pulls the record itself (0002); channel and
+> context spaces are managed spaces with the broker deciding access, which qualifies § 4's claim about
+> broker breaches (0003).
 
 ## 1. Executive summary & suite philosophy
 

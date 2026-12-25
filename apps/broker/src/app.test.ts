@@ -1,12 +1,14 @@
-import { describe, expect, it } from 'vitest';
-import { createApp } from './app';
+import { describe, expect, it, vi } from 'vitest';
+import { type ChangePusher, createApp } from './app';
 import { MemoryStore } from './store';
 
 const ALICE = 'did:plc:alice';
 const BOB = 'did:plc:bob';
 const CAROL = 'did:plc:carol';
+const CELL = `at:space/${ALICE}/app.kinship.space.channel/3kcell`;
+const RUGBY = `at:space/${ALICE}/app.kinship.space.context/3krugby`;
 
-function setup(t = 1_000_000) {
+function setup(t = 1_000_000, pushChange?: ChangePusher) {
   const store = new MemoryStore();
   const clock = { t };
   const app = createApp({
@@ -14,6 +16,7 @@ function setup(t = 1_000_000) {
     publicBaseUrl: 'https://kinship.test',
     verifyCaller: async (r) => r.headers.get('x-did'),
     now: () => clock.t,
+    ...(pushChange ? { pushChange } : {}),
   });
   const call = (path: string, did: string | null, body?: unknown, headers: Record<string, string> = {}) =>
     app.request(path, {
@@ -23,7 +26,7 @@ function setup(t = 1_000_000) {
     });
   const invite = async (over: Record<string, unknown> = {}) => {
     const res = await call('/api/v1/invites', ALICE, {
-      bundleId: 'rugby', spaceRefs: ['cell', 'ctx-rugby'], maxUses: 1, ttlSeconds: 86_400, approvalMode: 'auto', ...over,
+      bundleId: 'rugby', spaceRefs: [CELL, RUGBY], maxUses: 1, ttlSeconds: 86_400, approvalMode: 'auto', ...over,
     });
     expect(res.status).toBe(201);
     return ((await res.json()) as { data: { token: string } }).data.token;
@@ -43,7 +46,7 @@ describe('broker', () => {
     const [a, b] = await Promise.all([call(`/i/${token}/redeem`, BOB, {}), call(`/i/${token}/redeem`, CAROL, {})]);
     expect([a.status, b.status].sort()).toEqual([200, 410]);
     const winner = a.status === 200 ? BOB : CAROL;
-    expect(await store.isAllowed(ALICE, 'cell', winner)).toBe(true);
+    expect(await store.isAllowed(ALICE, CELL, winner)).toBe(true);
   });
 
   it('rejects expired invites', async () => {
@@ -59,24 +62,24 @@ describe('broker', () => {
     const res = await call(`/i/${token}/redeem`, BOB, {});
     expect(res.status).toBe(202);
     const { requestId } = ((await res.json()) as { data: { requestId: string } }).data;
-    expect(await store.isAllowed(ALICE, 'cell', BOB)).toBe(false);
+    expect(await store.isAllowed(ALICE, CELL, BOB)).toBe(false);
     expect((await call(`/api/v1/requests/${requestId}/approve`, BOB, {})).status).toBe(404); // not the issuer
     expect((await call(`/api/v1/requests/${requestId}/approve`, ALICE, {})).status).toBe(200);
-    expect(await store.isAllowed(ALICE, 'cell', BOB)).toBe(true);
+    expect(await store.isAllowed(ALICE, CELL, BOB)).toBe(true);
   });
 
   it('revokes only the spaces named', async () => {
     const { call, invite, store } = setup();
     await call(`/i/${await invite()}/redeem`, BOB, {});
-    await call('/api/v1/revocations', ALICE, { did: BOB, spaceRefs: ['ctx-rugby'] });
-    expect(await store.isAllowed(ALICE, 'ctx-rugby', BOB)).toBe(false);
-    expect(await store.isAllowed(ALICE, 'cell', BOB)).toBe(true);
+    await call('/api/v1/revocations', ALICE, { did: BOB, spaceRefs: [RUGBY] });
+    expect(await store.isAllowed(ALICE, RUGBY, BOB)).toBe(false);
+    expect(await store.isAllowed(ALICE, CELL, BOB)).toBe(true);
   });
 
   it('public preview never reveals space refs', async () => {
     const { call, invite } = setup();
     const body = JSON.stringify(await (await call(`/i/${await invite()}`, null)).json());
-    expect(body).not.toContain('ctx-rugby');
+    expect(body).not.toContain('3krugby');
   });
 });
 
@@ -86,7 +89,7 @@ describe('sealed vcf fallback', () => {
   it('refuses a sealed vCard unless the fallback is allowed', async () => {
     const { call } = setup();
     const res = await call('/api/v1/invites', ALICE, {
-      bundleId: 'b', spaceRefs: ['cell'], maxUses: 1, ttlSeconds: 3600, approvalMode: 'auto', sealedVcf: sealed,
+      bundleId: 'b', spaceRefs: [CELL], maxUses: 1, ttlSeconds: 3600, approvalMode: 'auto', sealedVcf: sealed,
     });
     expect(res.status).toBe(400);
   });
@@ -113,6 +116,131 @@ describe('sealed vcf fallback', () => {
     const html = await res.text();
     expect(nonce && html.includes(`nonce="${nonce}"`)).toBe(true);
     expect(html).toContain('Save contact');
-    expect(html).not.toContain('ctx-rugby');
+    expect(html).not.toContain('3krugby');
+  });
+});
+
+describe('checkAccess (decision 0003)', () => {
+  const check = (call: ReturnType<typeof setup>['call'], caller: string | null, q: Record<string, string>) =>
+    call(`/xrpc/com.atproto.managedspace.checkAccess?${new URLSearchParams(q)}`, caller);
+
+  it('follows the allowlist through grant and revocation, and never allows writes', async () => {
+    const { call, invite } = setup();
+    const access = async (repo: string) => (await check(call, ALICE, { space: CELL, repo })).json();
+    expect(await access(BOB)).toEqual({ read: false, write: false });
+    await call(`/i/${await invite()}/redeem`, BOB, {});
+    expect(await access(BOB)).toEqual({ read: true, write: false });
+    expect(await access(CAROL)).toEqual({ read: false, write: false });
+    await call('/api/v1/revocations', ALICE, { did: BOB, spaceRefs: [CELL] });
+    expect(await access(BOB)).toEqual({ read: false, write: false });
+  });
+
+  it('denies anonymous reads', async () => {
+    const { call } = setup();
+    expect(await (await check(call, ALICE, { space: CELL })).json()).toEqual({ read: false, write: false });
+  });
+
+  it('answers only the space authority', async () => {
+    const { call, invite } = setup();
+    await call(`/i/${await invite()}/redeem`, BOB, {});
+    for (const caller of [null, BOB]) expect((await check(call, caller, { space: CELL, repo: BOB })).status).toBe(401);
+  });
+
+  it('refuses the vault and malformed refs', async () => {
+    const { call } = setup();
+    for (const space of [`at:space/${ALICE}/app.kinship.space.vault/self`, 'cell']) {
+      expect((await check(call, ALICE, { space, repo: BOB })).status).toBe(400);
+    }
+  });
+});
+
+describe('invite space refs', () => {
+  it.each([
+    ["another user's space", `at:space/${CAROL}/app.kinship.space.channel/3kx`, 403],
+    ['the vault', `at:space/${ALICE}/app.kinship.space.vault/self`, 400],
+  ])('refuses %s', async (_, ref, status) => {
+    const { call } = setup();
+    const res = await call('/api/v1/invites', ALICE, { bundleId: 'b', spaceRefs: [ref], maxUses: 1, ttlSeconds: 3600, approvalMode: 'auto' });
+    expect(res.status).toBe(status);
+  });
+});
+
+describe('space watches (decision 0002)', () => {
+  const PHONE = '6f1c3a52-6b1e-4a53-9a0e-0d5c5a2f7b11';
+  const TABLET = '0b8f5f0e-52f4-4f0e-8f0c-3b1f0f6f2c22';
+  const NOTIFY = '/xrpc/com.atproto.space.notifySpaceUpdate';
+  const CONFIRM = '/xrpc/com.atproto.space.confirmRegistration';
+  const update = { $type: 'com.atproto.space.notifySpaceUpdate#registrationExpired', spaceRev: '3kabc' };
+
+  async function watching(pushChange?: ChangePusher) {
+    const s = setup(1_000_000, pushChange);
+    await s.call(`/i/${await s.invite()}/redeem`, BOB, {});
+    const watch = async (deviceId = PHONE) => {
+      const res = await s.call('/api/v1/watches', BOB, { deviceId, spaceRefs: [CELL] });
+      expect(res.status).toBe(201);
+      const { data } = (await res.json()) as { data: { endpoint: string; items: { token: string }[] } };
+      expect(data.endpoint).toBe('https://kinship.test');
+      return data.items[0]!.token;
+    };
+    const changes = async (deviceId = PHONE, did = BOB) =>
+      ((await (await s.call(`/api/v1/changes?deviceId=${deviceId}`, did)).json()) as { data: { items: { spaceRef: string; changedAt: number }[] } }).data.items;
+    return { ...s, watch, changes };
+  }
+
+  it('refuses a watch on a space the caller cannot read', async () => {
+    const { call } = await watching();
+    expect((await call('/api/v1/watches', CAROL, { deviceId: PHONE, spaceRefs: [CELL] })).status).toBe(403);
+  });
+
+  it('confirms only a token it issued for that space', async () => {
+    const { call, watch } = await watching();
+    const token = await watch();
+    const ok = await call(CONFIRM, null, { space: CELL, token, challenge: 'abc' });
+    expect(await ok.json()).toEqual({ challenge: 'abc' });
+    expect((await call(CONFIRM, null, { space: RUGBY, token, challenge: 'abc' })).status).toBe(400);
+    expect((await call(CONFIRM, null, { space: CELL, token: 'guess', challenge: 'abc' })).status).toBe(400);
+  });
+
+  it('turns a notice into a push and a pending change for that device only', async () => {
+    const pushed: unknown[] = [];
+    const { call, watch, changes } = await watching(async (t) => void pushed.push(t));
+    const token = await watch();
+    await watch(TABLET);
+    expect((await call(NOTIFY, null, { space: CELL, token, update })).status).toBe(200);
+    expect(pushed).toEqual([{ recipientDid: BOB, deviceId: PHONE, spaceRef: CELL }]);
+    expect(await changes()).toEqual([{ spaceRef: CELL, changedAt: 1_000_000 }]);
+    expect(await changes(TABLET)).toEqual([]);
+    expect(await changes(PHONE, CAROL)).toEqual([]);
+  });
+
+  it('keeps the change when the push fails', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const { call, watch, changes } = await watching(async () => { throw new Error('APNs down'); });
+    expect((await call(NOTIFY, null, { space: CELL, token: await watch(), update })).status).toBe(200);
+    expect(await changes()).toHaveLength(1);
+    warn.mockRestore();
+  });
+
+  it('does not let an ack clear a change that arrived after it was listed', async () => {
+    const { call, watch, changes } = await watching();
+    const token = await watch();
+    await call(NOTIFY, null, { space: CELL, token, update });
+    const seen = await changes();
+    await call(NOTIFY, null, { space: CELL, token, update }); // same millisecond
+    await call('/api/v1/changes/ack', BOB, { deviceId: PHONE, changes: seen });
+    const later = await changes();
+    expect(later).toHaveLength(1);
+    await call('/api/v1/changes/ack', BOB, { deviceId: PHONE, changes: later });
+    expect(await changes()).toEqual([]);
+  });
+
+  it('rejects notices for a replaced token or a revoked recipient, so the PDS unregisters them', async () => {
+    const { call, watch } = await watching();
+    const first = await watch();
+    const second = await watch();
+    expect((await call(NOTIFY, null, { space: CELL, token: first, update })).status).toBe(400);
+    expect((await call(NOTIFY, null, { space: CELL, token: second, update })).status).toBe(200);
+    await call('/api/v1/revocations', ALICE, { did: BOB, spaceRefs: [CELL] });
+    expect((await call(NOTIFY, null, { space: CELL, token: second, update })).status).toBe(400);
   });
 });

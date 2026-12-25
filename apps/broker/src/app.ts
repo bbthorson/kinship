@@ -1,4 +1,7 @@
-import { BROKER_METHOD, CreateInviteSchema, DidSchema, type Invite } from '@kinship/core';
+import {
+  AckChangesSchema, ATPROTO_METHOD, BROKER_METHOD, CreateInviteSchema, CreateWatchesSchema, DeviceIdSchema, DidSchema, type Invite,
+  MAX_CHANGES, parseSpaceRef, ShareableSpaceRefSchema,
+} from '@kinship/core';
 import { type Context, Hono } from 'hono';
 import { z } from 'zod';
 import type { BrokerStore } from './store';
@@ -14,10 +17,17 @@ export type CallerVerifier = (req: Request, lxm: string) => Promise<string | nul
 /** Notifies the issuer (push with a 1-tap Revoke / Approve). Not built yet. */
 export type IssuerNotifier = (issuerDid: string, event: { kind: 'redeemed' | 'pending'; requesterDid: string; bundleId: string }) => Promise<void>;
 
+/**
+ * Sends a silent push telling one device to pull one space. Not built yet: until
+ * then a device finds its changes with `GET /api/v1/changes` when the app opens.
+ */
+export type ChangePusher = (target: { recipientDid: string; deviceId: string; spaceRef: string }) => Promise<void>;
+
 export interface AppDeps {
   store: BrokerStore;
   verifyCaller: CallerVerifier;
   notify?: IssuerNotifier;
+  pushChange?: ChangePusher;
   publicBaseUrl: string;
   /** The broker's own did:web. When set, `/.well-known/did.json` serves its document. */
   brokerDid?: string;
@@ -26,15 +36,23 @@ export interface AppDeps {
 
 export const BROKER_SERVICE_ID = 'kinship_broker';
 
+const ConfirmRegistrationSchema = z.object({ space: z.string(), token: z.string().max(512), challenge: z.string().max(512) });
+// Every kind of update means "go and look", so its contents are never read.
+const NotifySpaceUpdateSchema = z.object({ space: z.string(), token: z.string().max(512), update: z.object({ $type: z.string() }) });
+
 type Vars = { Variables: { did: string } };
 
 const ok = <T>(c: Context, data: T, status: 200 | 201 | 202 = 200) => c.json({ success: true as const, data }, status);
 const fail = (c: Context, status: 400 | 401 | 403 | 404 | 409 | 410 | 501, message: string, code?: string) =>
   c.json({ success: false as const, error: { message, ...(code ? { code } : {}) } }, status);
 
+/** XRPC errors have their own shape: a PDS calls these routes, and it reads `error`, not our envelope. */
+const xrpcFail = (c: Context, status: 400 | 401 | 501, error: string, message: string) => c.json({ error, message }, status);
+
 export function createApp(deps: AppDeps) {
   const now = deps.now ?? Date.now;
   const notify = deps.notify ?? (async () => {});
+  const pushChange = deps.pushChange ?? (async () => {});
   const app = new Hono<Vars>();
 
   const requireDid = (lxm: string) => async (c: Context<Vars>, next: () => Promise<void>) => {
@@ -62,6 +80,9 @@ export function createApp(deps: AppDeps) {
     const parsed = CreateInviteSchema.safeParse(await c.req.json().catch(() => null));
     if (!parsed.success) return fail(c, 400, parsed.error.message, 'INVALID_INPUT');
     const { ttlSeconds, sealedVcf, ...rest } = parsed.data;
+    if (rest.spaceRefs.some((r) => parseSpaceRef(r)?.authority !== c.get('did'))) {
+      return fail(c, 403, 'you can only share your own spaces', 'NOT_SPACE_AUTHORITY');
+    }
     const token = newToken();
     const tokenHash = await hashToken(token);
     const invite: Invite = { ...rest, issuerDid: c.get('did'), expiresAt: now() + ttlSeconds * 1000, uses: 0 };
@@ -139,21 +160,91 @@ export function createApp(deps: AppDeps) {
   });
 
   // Issuer revokes spaces from a recipient. The device computes which spaces
-  // via the Grant Ledger (reference counting), calls removeMembers on its PDS,
-  // and tells the broker so its mirror of the member lists stays current.
+  // via the Grant Ledger (reference counting). The allowlist is what checkAccess
+  // answers from, so this is the whole revocation: the recipient's current
+  // credential runs out (10 minutes by default) and they can't get another.
   app.post('/api/v1/revocations', requireDid(BROKER_METHOD.revoke), async (c) => {
     const body = z
-      .object({ did: DidSchema, spaceRefs: z.array(z.string().min(1)).min(1).max(32) })
+      .object({ did: DidSchema, spaceRefs: z.array(ShareableSpaceRefSchema).min(1).max(32) })
       .safeParse(await c.req.json().catch(() => null));
     if (!body.success) return fail(c, 400, body.error.message, 'INVALID_INPUT');
     await deps.store.disallow(c.get('did'), body.data.spaceRefs, body.data.did);
     return ok(c, { revoked: body.data.spaceRefs });
   });
 
-  // Reserved for a managed-space access check. Decision 0003 chose member
-  // spaces, so the PDS holds membership and nothing calls this. It stays a 501
-  // in case that decision is revisited once the beta docs land.
-  app.all('/xrpc/*', (c) => fail(c, 501, 'access-check contract not yet confirmed', 'NOT_IMPLEMENTED'));
+  // A recipient's device asks for a notify token per space (decision 0002). It
+  // then calls authorizeSpaceSync on the issuer's PDS itself, passing `endpoint`
+  // and the token, so no credential ever reaches the broker.
+  app.post('/api/v1/watches', requireDid(BROKER_METHOD.watchSpaces), async (c) => {
+    const body = CreateWatchesSchema.safeParse(await c.req.json().catch(() => null));
+    if (!body.success) return fail(c, 400, body.error.message, 'INVALID_INPUT');
+    const recipientDid = c.get('did');
+    const { deviceId, spaceRefs } = body.data;
+    const allowed = await Promise.all(spaceRefs.map((r) => deps.store.isAllowed(parseSpaceRef(r)?.authority ?? '', r, recipientDid)));
+    if (allowed.includes(false)) return fail(c, 403, 'no access to one of these spaces', 'NOT_ALLOWED');
+    const items = spaceRefs.map((spaceRef) => ({ spaceRef, token: newToken() }));
+    const watches = await Promise.all(items.map(async (i) => ({ tokenHash: await hashToken(i.token), spaceRef: i.spaceRef, recipientDid, deviceId })));
+    await deps.store.putWatches(watches, now());
+    return ok(c, { endpoint: deps.publicBaseUrl, items }, 201);
+  });
+
+  // What changed while the app was closed: one call here, not one per space.
+  // Pushes can be dropped, so this list is the record and a push is only a hint.
+  app.get('/api/v1/changes', requireDid(BROKER_METHOD.listChanges), async (c) => {
+    const deviceId = DeviceIdSchema.safeParse(c.req.query('deviceId'));
+    if (!deviceId.success) return fail(c, 400, deviceId.error.message, 'INVALID_INPUT');
+    // No cursor: acking what you've pulled brings up the rest.
+    return ok(c, { items: await deps.store.listChanges(c.get('did'), deviceId.data, MAX_CHANGES) });
+  });
+
+  app.post('/api/v1/changes/ack', requireDid(BROKER_METHOD.ackChanges), async (c) => {
+    const body = AckChangesSchema.safeParse(await c.req.json().catch(() => null));
+    if (!body.success) return fail(c, 400, body.error.message, 'INVALID_INPUT');
+    await deps.store.ackChanges(c.get('did'), body.data.deviceId, body.data.changes);
+    return ok(c, { acked: body.data.changes.length });
+  });
+
+  // Decision 0003: the broker is the managing app of every channel and context
+  // space. The issuer's PDS asks here before it issues a credential. It never
+  // asks about the issuer, who always has access.
+  app.get(`/xrpc/${ATPROTO_METHOD.checkAccess}`, async (c) => {
+    const space = ShareableSpaceRefSchema.safeParse(c.req.query('space'));
+    const repo = DidSchema.optional().safeParse(c.req.query('repo'));
+    if (!space.success || !repo.success) return xrpcFail(c, 400, 'InvalidRequest', 'invalid space or repo');
+    const authority = parseSpaceRef(space.data)?.authority;
+    const caller = await deps.verifyCaller(c.req.raw, ATPROTO_METHOD.checkAccess);
+    if (!authority || caller !== authority) return xrpcFail(c, 401, 'AuthRequired', 'service auth from the space authority required');
+    c.header('cache-control', 'no-store');
+    // No repo means an anonymous read. Only the issuer writes to these spaces.
+    const read = repo.data !== undefined && (await deps.store.isAllowed(authority, space.data, repo.data));
+    return c.json({ read, write: false });
+  });
+
+  // The two notify routes carry no service auth: the token is the proof.
+  app.post(`/xrpc/${ATPROTO_METHOD.confirmRegistration}`, async (c) => {
+    const body = ConfirmRegistrationSchema.safeParse(await c.req.json().catch(() => null));
+    if (!body.success) return xrpcFail(c, 400, 'InvalidRequest', 'invalid body');
+    if (!(await deps.store.hasWatch(await hashToken(body.data.token), body.data.space))) return xrpcFail(c, 400, 'InvalidRequest', 'unknown registration');
+    return c.json({ challenge: body.data.challenge });
+  });
+
+  // An expired registration gets one last notice, so store the change before
+  // answering: a 5xx is retried for days, a 200 never is. A 400 makes the PDS
+  // drop a registration we no longer hold, such as a revoked recipient's.
+  app.post(`/xrpc/${ATPROTO_METHOD.notifySpaceUpdate}`, async (c) => {
+    const body = NotifySpaceUpdateSchema.safeParse(await c.req.json().catch(() => null));
+    if (!body.success) return xrpcFail(c, 400, 'InvalidRequest', 'invalid body');
+    const watch = await deps.store.markChanged(await hashToken(body.data.token), body.data.space, now());
+    if (!watch) return xrpcFail(c, 400, 'InvalidRequest', 'unknown registration');
+    try {
+      await pushChange({ recipientDid: watch.recipientDid, deviceId: watch.deviceId, spaceRef: watch.spaceRef });
+    } catch (err) {
+      console.warn('change push failed; the device will find it in /api/v1/changes', err);
+    }
+    return c.json({});
+  });
+
+  app.all('/xrpc/*', (c) => xrpcFail(c, 501, 'MethodNotImplemented', 'method not implemented'));
 
   return app;
 }

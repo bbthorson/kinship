@@ -1,7 +1,7 @@
 # Open questions
 
-Status as of 2026-11-19, except where a section gives a later date. Spaces facts there come from Vox Pop's `specs/organizations.md` § 5
-(checked 2026-11-14) and the [space sync](https://atproto.com/blog/space-sync) post;
+Status as of 2026-11-19, except where a section gives a later date. Spaces facts there come from
+Vox Pop's `specs/organizations.md` § 5 (checked 2026-11-14) and the [space sync](https://atproto.com/blog/space-sync) post;
 "Beta specifics" below has the post-beta check.
 
 ## Settled
@@ -11,7 +11,7 @@ Status as of 2026-11-19, except where a section gives a later date. Spaces facts
 | 1 | Kinship vs. Vox Pop's mobile contacts | Kinship **replaces** Vox Pop's contact management. See `apps/mobile/README.md` |
 | 2 | Which Spaces model to build against | The 2026-12-01 beta. Live-sync users are on a Bluesky PDS that supports it. Policy choice: decision 0003 |
 | 3 | `.vcf` fallback vs. zero PII | A sealed vCard: the issuer's phone encrypts it, the key travels in the URL fragment, the broker serves the ciphertext once. Built (`packages/core/src/sealed-vcf.ts`, `POST /i/:token/vcf`) |
-| 4 | Is there a Jetstream for spaces? | Yes, through a sync service using delegated read access. Design: decision 0002 |
+| 4 | Is there a Jetstream for spaces? | Yes, but Kinship doesn't need it: phones register for change notices and the broker relays them. Decision 0002 |
 | 5 | Decay and impulse formulas | Replaceable algorithms, like Bluesky feeds. Built. Decision 0001 |
 
 ## Deferred, by choice
@@ -50,31 +50,23 @@ Read from the source, not tested against a live PDS:
   (which can set `publicRead`) and `removeWriter`. A scope always carries an `action` too, and the
   narrowest, `read_self`, reads the issuer's own records.
 
-Two decisions rest on assumptions these change. Neither has been revised yet:
-- **0003, auto bundles.** The scope it hopes for ("change the membership ... and nothing else")
-  doesn't exist. The narrowest, `space:app.kinship.space.channel?action=read_self&manage=update`, would
-  let the broker read the issuer's phone number or make the space public. The managing-app check it
-  called unpublished now is: `com.atproto.managedspace.checkAccess`, service auth from the
-  authority, returns `{ read, write }`. The broker would hold no issuer token, but must be up
-  whenever a credential is issued.
-- **0002, sync service.** An expired registration still gets one reliably delivered "expired"
-  notice at the next update, so rarely edited spaces needn't be kept alive. The phone could
-  call `authorizeSpaceSync` itself with Kinship's endpoint in `notify`; Kinship would then turn notices
-  into silent pushes and hold no credentials or contact data. Inferred from the spec; try it first.
+- **Refusals look like absence:** a PDS answers a recipient without access `SpaceNotFound`.
+- **Expired registrations** get one notice at the next update, retried for at least 72 hours.
+
+Decisions 0002 and 0003 were revised on these facts. 0002 lists what to try on a live PDS first.
 
 ### Space count
-One space per channel plus one per context means a two-bundle grant is perhaps 4–6 spaces per
-contact. Across 150 contacts, that's a lot of credentials for the sync service to hold and refresh.
-Check per-authority space limits and refresh cost against the 1.5 s QR-to-live target.
+Mostly settled by decision 0002: a quiet space costs nothing, because registrations are left to lapse.
+Still to measure: the first subscribe, which is 4–6 `authorizeSpaceSync` calls for a two-bundle grant,
+against the 1.5 s QR-to-live target. No per-account limit on spaces is stated.
 
 ### Broker caller auth
 Built (`apps/broker/src/auth/`): service-auth JWTs, ES256K and ES256, checked against the
 caller's `#atproto` key from PLC or host-level `did:web`, bound to a method by `lxm`, single use by
 `jti`. The broker serves its own `/.well-known/did.json`. Still open:
 - Its DID (`did:web:kinship.app` in `wrangler.jsonc`) follows the naming decision.
-- Check after 2026-12-01 that the Bluesky PDS issues `getServiceAuth` tokens for a non-XRPC
-  `lxm` like `app.kinship.broker.createInvite` under an OAuth `rpc:` scope. If it insists on
-  methods a lexicon defines, publish procedure lexicons for the five broker methods.
+- The reference PDS's `getServiceAuth` has no check that a lexicon defines the `lxm` (read
+  2026-12-25), so `app.kinship.broker.*` should work. Confirm on a live PDS.
 - Only `Multikey` verification methods are read. Legacy `EcdsaSecp256k1VerificationKey2019`
   documents are refused, not half-supported.
 
