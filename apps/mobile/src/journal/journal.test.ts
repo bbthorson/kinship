@@ -174,6 +174,9 @@ describe('JournalStore', () => {
     expect(await store.recoveryCode()).toBeUndefined();
     await store.setRecoveryCode('ABCD');
     expect(await store.dismissedAccounts()).toEqual([]);
+    expect(await store.welcomed()).toBe(false);
+    await store.setWelcomed();
+    expect(await store.welcomed()).toBe(true);
     await store.setDismissedAccounts(['did:plc:a']);
     expect(await store.dismissedAccounts()).toEqual(['did:plc:a']);
     expect(await store.recoveryCode()).toBe('ABCD');

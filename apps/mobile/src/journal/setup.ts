@@ -1,4 +1,4 @@
-import { builtInInteractions, builtInSuggesters, cadenceAlgorithm, type Choice, type InteractionKind, quietSuggester, type Ring } from '@kinship/dunbar';
+import { builtInInteractions, builtInSuggesters, cadenceAlgorithm, type Choice, type InteractionKind, quietSuggester, type Ring, RING_CAPS } from '@kinship/dunbar';
 
 /**
  * How Kinship is set up: what you can log, how rings are named, and who gets
@@ -15,6 +15,9 @@ export const LOGGABLE: readonly InteractionKind[] = ['call', 'dm_thread', 'in_pe
 export const RING_LABELS: Record<Ring, string> = { support: 'Closest', sympathy: 'Close friends', affinity: 'Friends', clan: 'Wider circle', dormant: 'Not in a ring' };
 /** The rings offered. Anyone can also be in none. */
 export const CHOOSABLE_RINGS: readonly Ring[] = ['support', 'sympathy', 'affinity'];
+/** The ring the welcome screen fills. */
+export const FIRST_RING: Ring = 'support';
+export const FIRST_RING_SIZE = RING_CAPS[FIRST_RING];
 
 const SUGGEST: Choice = {
   id: quietSuggester.id,

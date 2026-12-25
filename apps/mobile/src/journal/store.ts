@@ -51,7 +51,7 @@ const MIGRATIONS = [
    CREATE TABLE setting (key TEXT PRIMARY KEY, value TEXT NOT NULL);`,
 ];
 
-type Setting = 'last_backup_at' | 'recovery_code' | 'dismissed_accounts';
+type Setting = 'last_backup_at' | 'recovery_code' | 'dismissed_accounts' | 'welcomed';
 
 /** Kinship's own records on this phone. The database file itself is encrypted (`db.ts`). */
 export class JournalStore {
@@ -151,6 +151,11 @@ export class JournalStore {
   }
 
   setDismissedAccounts = (dids: readonly string[]): Promise<void> => this.setSetting('dismissed_accounts', JSON.stringify(dids));
+
+  /** Whether the first-run screens are done with. */
+  welcomed = async (): Promise<boolean> => (await this.setting('welcomed')) !== undefined;
+
+  setWelcomed = (): Promise<void> => this.setSetting('welcomed', '1');
 
   /** The code that opens this phone's backup files. The same one is used every time. */
   recoveryCode = (): Promise<string | undefined> => this.setting('recovery_code');

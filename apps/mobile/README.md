@@ -28,6 +28,8 @@ To get an installable APK without the Android SDK, build it on Expo's servers (t
 - `src/accounts/`: signing in, looking up accounts and pairing them with contacts. `api.ts`, `pair.ts` and
   `sources.ts` are tested without a phone; `oauth.ts` and `provider.tsx` touch it.
 - `src/messaging/`: which app Message opens. Add one in `channels.ts` (decision 0008).
+- `src/ui/welcome.tsx`: the first run (decision 0009). It shows until the `welcomed` setting is saved, and never to
+  someone who already has saved people. The splash is `assets/splash.svg`; export it to `splash.png` after a change.
 - `src/app/`: home (the next birthdays and other dates, favorites, who to say hello to), everyone (search and
   A–Z), a contact, Bluesky accounts, and backup. `src/ui/`: shared pieces.
 

@@ -15,6 +15,8 @@ interface Saved extends JournalData {
   lastBackupAt: number | undefined;
   recoveryCode: string;
   dismissedAccounts: string[];
+  /** False only on a first run. */
+  welcomed: boolean;
 }
 
 type State = { status: 'loading' } | { status: 'error'; keyLost: boolean } | ({ status: 'ready'; journal: Journal } & Saved);
@@ -33,6 +35,7 @@ interface JournalValue {
   dismissAccount: (did: string) => Promise<void>;
   setMessageWith: (contact: Reachable, channelId: string) => Promise<void>;
   notNow: (personId: string) => Promise<void>;
+  finishWelcome: () => Promise<void>;
   backUp: (to: 'app' | 'folder') => Promise<boolean>;
   restore: (code: string) => Promise<RestoreResult>;
   /** Throws away a journal whose key is lost. */
@@ -60,7 +63,10 @@ async function readAll(store: JournalStore): Promise<Saved> {
     recoveryCode = createRecoveryCode(Crypto.getRandomBytes);
     await store.setRecoveryCode(recoveryCode);
   }
-  return { ...(await store.load()), lastBackupAt: await store.lastBackupAt(), recoveryCode, dismissedAccounts: await store.dismissedAccounts() };
+  const data = await store.load();
+  // Whoever already has something saved, from before this or from a backup, doesn't need a welcome.
+  const welcomed = data.people.length > 0 || data.unreadable > 0 || (await store.welcomed());
+  return { ...data, welcomed, lastBackupAt: await store.lastBackupAt(), recoveryCode, dismissedAccounts: await store.dismissedAccounts() };
 }
 
 const newestTid = (data: JournalData) => [...data.events, ...data.otherEvents].reduce((max, e) => (e.tid > max ? e.tid : max), '');
@@ -185,6 +191,11 @@ export function JournalProvider({ children }: { children: ReactNode }) {
       notNow: async (personId: string) => {
         await change((_, now) => ({ events: planSnooze(personId, now) }));
       },
+      finishWelcome: () =>
+        inTurn(async ({ store, saved: before }) => {
+          await store.setWelcomed();
+          publish({ ...before, welcomed: true });
+        }),
       backUp: (to: 'app' | 'folder') =>
         inTurn(async ({ store, saved: before }) => {
           if (to === 'app') await shareBackup(before, before.recoveryCode);

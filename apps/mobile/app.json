@@ -21,6 +21,10 @@
     },
     "plugins": [
       "expo-router",
+      [
+        "expo-splash-screen",
+        { "image": "./assets/splash.png", "imageWidth": 180, "backgroundColor": "#FBFAF7", "dark": { "image": "./assets/splash.png", "backgroundColor": "#151613" } }
+      ],
       "expo-contacts",
       "./plugins/with-message-apps.js",
       "expo-secure-store",

@@ -19,6 +19,7 @@ import { Flower } from '../ui/flower';
 import { Icon } from '../ui/icon';
 import { Text } from '../ui/text';
 import { useTheme } from '../ui/theme';
+import { Welcome } from '../ui/welcome';
 
 const COMING_UP = 3;
 
@@ -216,5 +217,7 @@ function Home({ index, datesSkipped }: ReadyContacts) {
 }
 
 export default function HomeScreen() {
+  const { state } = useJournal();
+  if (state.status === 'ready' && !state.welcomed) return <Welcome />;
   return <ContactsGate>{(ready) => <Home {...ready} />}</ContactsGate>;
 }

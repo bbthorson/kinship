@@ -1,5 +1,6 @@
 import { normalizeRecoveryCode } from '@kinship/core';
 import { setStringAsync } from 'expo-clipboard';
+import { useLocalSearchParams, useRouter } from 'expo-router';
 import { type ReactNode, useState } from 'react';
 import { ActivityIndicator, Alert, KeyboardAvoidingView, ScrollView, TextInput, ToastAndroid, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -31,11 +32,14 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
 
 function Backup() {
   const t = useTheme();
+  const router = useRouter();
   const { state, backUp, restore, startOver } = useJournal();
   const [busy, setBusy] = useState(false);
   const [code, setCode] = useState('');
   const [result, setResult] = useState<{ step: Step; text: string }>();
 
+  // Someone arriving from the welcome screen has nothing to back up yet.
+  const restoring = useLocalSearchParams().only === 'restore';
   const body = { color: t.muted, fontSize: 16, lineHeight: 23 } as const;
   const run = async (step: Step, work: () => Promise<string | undefined>, failed: string) => {
     setBusy(true);
@@ -78,23 +82,29 @@ function Backup() {
   return (
     <KeyboardAvoidingView behavior="padding" style={{ flex: 1 }}>
       <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingHorizontal: 20, paddingBottom: 32, gap: 16 }}>
-        <Text accessibilityRole="header" style={{ fontSize: 30, fontWeight: '700' }}>Backup</Text>
-        <Text style={body}>Your rings, talks and notes are only on this phone. Uninstalling Kinship or losing the phone loses them, unless you have a backup file. The file holds the names, numbers and email addresses of people you've added something about. It isn't a copy of your contacts.</Text>
-        {state.unreadable > 0 ? <Text style={body}>{state.unreadable === 1 ? "1 saved entry can't be read and won't be in the backup." : `${state.unreadable} saved entries can't be read and won't be in the backup.`}</Text> : null}
+        <Text accessibilityRole="header" style={{ fontSize: 30, fontWeight: '700' }}>{restoring ? 'Restore a backup' : 'Backup'}</Text>
+        {restoring ? (
+          <Text style={body}>You need your backup file and the recovery code you kept when you made it.</Text>
+        ) : (
+          <>
+            <Text style={body}>Your rings, talks and notes are only on this phone. Uninstalling Kinship or losing the phone loses them, unless you have a backup file. The file holds the names, numbers and email addresses of people you've added something about. It isn't a copy of your contacts.</Text>
+            {state.unreadable > 0 ? <Text style={body}>{state.unreadable === 1 ? "1 saved entry can't be read and won't be in the backup." : `${state.unreadable} saved entries can't be read and won't be in the backup.`}</Text> : null}
 
-        <Section title="1. Keep your recovery code">
-          <Text style={body}>The file is locked with this code. Write it down or save it in a password manager, not only on this phone. Without it, nobody can open the file.</Text>
-          <Text selectable style={{ fontFamily: 'monospace', fontSize: 17, lineHeight: 26 }}>{state.recoveryCode}</Text>
-          <Button label="Copy code" {...other} style={{ alignSelf: 'flex-start' }} onPress={() => void run('code', async () => ((await setStringAsync(state.recoveryCode)) ? 'Code copied.' : "Couldn't copy the code."), "Couldn't copy the code.")} />
-          {said('code')}
-        </Section>
+            <Section title="1. Keep your recovery code">
+              <Text style={body}>The file is locked with this code. Write it down or save it in a password manager, not only on this phone. Without it, nobody can open the file.</Text>
+              <Text selectable style={{ fontFamily: 'monospace', fontSize: 17, lineHeight: 26 }}>{state.recoveryCode}</Text>
+              <Button label="Copy code" {...other} style={{ alignSelf: 'flex-start' }} onPress={() => void run('code', async () => ((await setStringAsync(state.recoveryCode)) ? 'Code copied.' : "Couldn't copy the code."), "Couldn't copy the code.")} />
+              {said('code')}
+            </Section>
 
-        <Section title="2. Save a backup file">
-          <Text style={body}>{state.lastBackupAt === undefined ? 'You have no backup yet.' : `Last backup made ${describeWhen(state.lastBackupAt, Date.now())}.`} Somewhere off this phone, such as Drive, is safest.</Text>
-          <Button label="Send to Drive or another app" {...main} onPress={() => void run('save', async () => (await backUp('app'), 'Check that the file arrived in the app you chose.'), "Couldn't make the backup file.")} />
-          <Button label="Save in a folder on this phone" {...other} onPress={() => void run('save', async () => ((await backUp('folder')) ? 'Backup file saved.' : undefined), "Couldn't save the backup file there.")} />
-          {said('save')}
-        </Section>
+            <Section title="2. Save a backup file">
+              <Text style={body}>{state.lastBackupAt === undefined ? 'You have no backup yet.' : `Last backup made ${describeWhen(state.lastBackupAt, Date.now())}.`} Somewhere off this phone, such as Drive, is safest.</Text>
+              <Button label="Send to Drive or another app" {...main} onPress={() => void run('save', async () => (await backUp('app'), 'Check that the file arrived in the app you chose.'), "Couldn't make the backup file.")} />
+              <Button label="Save in a folder on this phone" {...other} onPress={() => void run('save', async () => ((await backUp('folder')) ? 'Backup file saved.' : undefined), "Couldn't save the backup file there.")} />
+              {said('save')}
+            </Section>
+          </>
+        )}
 
         <Section title="Restore from a file">
           <Text style={body}>This adds what's in the file to what's here. Newer changes on this phone are kept.</Text>
@@ -124,6 +134,7 @@ function Backup() {
             }
           />
           {said('restore')}
+          {restoring && result?.step === 'restore' && state.welcomed ? <Button label="Continue" {...main} onPress={() => router.back()} /> : null}
         </Section>
       </ScrollView>
     </KeyboardAvoidingView>
