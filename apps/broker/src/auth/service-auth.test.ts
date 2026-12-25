@@ -150,7 +150,7 @@ describe('broker routes with service auth', () => {
         return res.ok ? res.did : null;
       },
     });
-    const body = JSON.stringify({ bundleId: 'b', spaceRefs: ['s'], maxUses: 1, ttlSeconds: 3600, approvalMode: 'auto' });
+    const body = JSON.stringify({ bundleId: 'b', spaceRefs: [`at:space/${ALICE}/app.kinship.space.channel/3ks`], maxUses: 1, ttlSeconds: 3600, approvalMode: 'auto' });
     const post = async (lxm: string) =>
       app.request('/api/v1/invites', { method: 'POST', headers: { authorization: await jwt(key, claims({ lxm })), 'content-type': 'application/json' }, body });
     expect((await post('app.kinship.broker.revoke')).status).toBe(401);

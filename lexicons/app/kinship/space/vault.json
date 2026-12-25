@@ -1,0 +1,19 @@
+{
+  "lexicon": 1,
+  "id": "app.kinship.space.vault",
+  "defs": {
+    "main": {
+      "type": "space",
+      "key": "literal:self",
+      "title": "Private contact vault",
+      "description": "Your private contacts, notes and history, encrypted on your device.",
+      "collections": [
+        "app.kinship.vault.bundle",
+        "app.kinship.vault.contact",
+        "app.kinship.vault.grant",
+        "app.kinship.vault.prefs",
+        "app.kinship.dunbar.event"
+      ]
+    }
+  }
+}

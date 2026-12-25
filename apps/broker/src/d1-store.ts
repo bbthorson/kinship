@@ -1,6 +1,6 @@
-import { type Invite, InviteSchema, type SealedVcf, SealedVcfSchema } from '@kinship/core';
+import { type Invite, InviteSchema, MAX_INVITE_TTL_S, type SealedVcf, SealedVcfSchema, type SpaceChange, SpaceChangeSchema } from '@kinship/core';
 import { z } from 'zod';
-import type { BrokerStore, PendingRequest } from './store';
+import type { BrokerStore, PendingRequest, Watch } from './store';
 
 const InviteRow = z.object({
   issuer_did: z.string(),
@@ -8,6 +8,7 @@ const InviteRow = z.object({
   space_refs: z.string(),
   max_uses: z.number(),
   uses: z.number(),
+  created_at: z.number(),
   expires_at: z.number(),
   approval_mode: z.string(),
   allow_vcf_fallback: z.number(),
@@ -23,6 +24,9 @@ const PendingRow = z.object({
   status: z.enum(['pending', 'approved', 'denied']),
 });
 
+const WatchRow = z.object({ token_hash: z.string(), space_ref: z.string(), recipient_did: z.string(), device_id: z.string() });
+const ChangeRow = z.object({ space_ref: z.string(), changed_at: z.number() });
+
 const refs = (s: string) => z.array(z.string()).parse(JSON.parse(s));
 
 function toInvite(row: unknown): Invite {
@@ -33,6 +37,7 @@ function toInvite(row: unknown): Invite {
     spaceRefs: refs(r.space_refs),
     maxUses: r.max_uses,
     uses: r.uses,
+    createdAt: r.created_at,
     expiresAt: r.expires_at,
     approvalMode: r.approval_mode,
     allowVcfFallback: r.allow_vcf_fallback === 1,
@@ -58,10 +63,10 @@ export class D1Store implements BrokerStore {
   async putInvite(h: string, i: Invite) {
     await this.db
       .prepare(
-        `INSERT INTO invites (token_hash, issuer_did, bundle_id, space_refs, max_uses, uses, expires_at, approval_mode, allow_vcf_fallback)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        `INSERT INTO invites (token_hash, issuer_did, bundle_id, space_refs, max_uses, uses, created_at, expires_at, approval_mode, allow_vcf_fallback)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       )
-      .bind(h, i.issuerDid, i.bundleId, JSON.stringify(i.spaceRefs), i.maxUses, i.uses, i.expiresAt, i.approvalMode, i.allowVcfFallback ? 1 : 0)
+      .bind(h, i.issuerDid, i.bundleId, JSON.stringify(i.spaceRefs), i.maxUses, i.uses, i.createdAt, i.expiresAt, i.approvalMode, i.allowVcfFallback ? 1 : 0)
       .run();
   }
 
@@ -88,11 +93,37 @@ export class D1Store implements BrokerStore {
     );
   }
 
-  async disallow(i: string, spaceRefs: string[], d: string) {
+  async disallow(i: string, spaceRefs: string[], d: string, now: number) {
     if (spaceRefs.length === 0) return;
     await this.db.batch(
-      spaceRefs.map((r) => this.db.prepare('DELETE FROM allowlist WHERE issuer_did = ? AND space_ref = ? AND allowed_did = ?').bind(i, r, d)),
+      spaceRefs.flatMap((r) => [
+        this.db.prepare('DELETE FROM allowlist WHERE issuer_did = ? AND space_ref = ? AND allowed_did = ?').bind(i, r, d),
+        this.db.prepare('DELETE FROM space_watches WHERE space_ref = ? AND recipient_did = ?').bind(r, d),
+        this.db
+          .prepare(
+            `INSERT INTO revocations (issuer_did, space_ref, revoked_did, revoked_at) VALUES (?, ?, ?, ?)
+             ON CONFLICT (issuer_did, space_ref, revoked_did) DO UPDATE SET revoked_at = excluded.revoked_at`,
+          )
+          .bind(i, r, d, now),
+      ]),
     );
+  }
+
+  async revokedSince(i: string, spaceRefs: string[], d: string, since: number) {
+    if (spaceRefs.length === 0) return false;
+    const row = await this.db
+      .prepare(
+        `SELECT 1 AS ok FROM revocations
+         WHERE issuer_did = ? AND revoked_did = ? AND revoked_at >= ? AND space_ref IN (${spaceRefs.map(() => '?').join(', ')}) LIMIT 1`,
+      )
+      .bind(i, d, since, ...spaceRefs)
+      .first();
+    return row !== null;
+  }
+
+  /** Called from the scheduled handler. Every invite a swept revocation could block has expired. */
+  async sweepRevocations(now: number) {
+    await this.db.prepare('DELETE FROM revocations WHERE revoked_at < ?').bind(now - MAX_INVITE_TTL_S * 1000).run();
   }
 
   async isAllowed(i: string, r: string, d: string) {
@@ -134,5 +165,56 @@ export class D1Store implements BrokerStore {
   async takeSealedVcf(h: string) {
     const row = await this.db.prepare('DELETE FROM sealed_vcfs WHERE token_hash = ? RETURNING iv, ciphertext').bind(h).first();
     return row ? SealedVcfSchema.parse(row) : null;
+  }
+
+  async putWatches(watches: Watch[], now: number) {
+    if (watches.length === 0) return;
+    await this.db.batch(
+      watches.map((w) =>
+        this.db
+          .prepare(
+            `INSERT INTO space_watches (token_hash, space_ref, recipient_did, device_id, created_at) VALUES (?, ?, ?, ?, ?)
+             ON CONFLICT (recipient_did, device_id, space_ref) DO UPDATE SET token_hash = excluded.token_hash`,
+          )
+          .bind(w.tokenHash, w.spaceRef, w.recipientDid, w.deviceId, now),
+      ),
+    );
+  }
+
+  async hasWatch(h: string, r: string) {
+    return (await this.db.prepare('SELECT 1 AS ok FROM space_watches WHERE token_hash = ? AND space_ref = ?').bind(h, r).first()) !== null;
+  }
+
+  /** `changed_at` always advances, so an ack for an earlier change can't clear this one. */
+  async markChanged(h: string, r: string, now: number): Promise<Watch | null> {
+    const row = await this.db
+      .prepare('UPDATE space_watches SET changed_at = MAX(?, COALESCE(changed_at, 0) + 1) WHERE token_hash = ? AND space_ref = ? RETURNING *')
+      .bind(now, h, r)
+      .first();
+    if (!row) return null;
+    const w = WatchRow.parse(row);
+    return { tokenHash: w.token_hash, spaceRef: w.space_ref, recipientDid: w.recipient_did, deviceId: w.device_id };
+  }
+
+  async listChanges(d: string, deviceId: string, limit: number) {
+    const { results } = await this.db
+      .prepare('SELECT space_ref, changed_at FROM space_watches WHERE recipient_did = ? AND device_id = ? AND changed_at IS NOT NULL ORDER BY changed_at LIMIT ?')
+      .bind(d, deviceId, limit)
+      .all();
+    return results.map((row) => {
+      const r = ChangeRow.parse(row);
+      return SpaceChangeSchema.parse({ spaceRef: r.space_ref, changedAt: r.changed_at });
+    });
+  }
+
+  async ackChanges(d: string, deviceId: string, changes: SpaceChange[]) {
+    if (changes.length === 0) return;
+    await this.db.batch(
+      changes.map((c) =>
+        this.db
+          .prepare('UPDATE space_watches SET changed_at = NULL WHERE recipient_did = ? AND device_id = ? AND space_ref = ? AND changed_at <= ?')
+          .bind(d, deviceId, c.spaceRef, c.changedAt),
+      ),
+    );
   }
 }

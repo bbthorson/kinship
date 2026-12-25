@@ -21,6 +21,13 @@ export const NSID = {
   dunbarEvent: `${NS}.dunbar.event`,
 } as const;
 
+/** Protocol methods an issuer's PDS calls on the broker (decisions 0002 and 0003). */
+export const ATPROTO_METHOD = {
+  checkAccess: 'com.atproto.managedspace.checkAccess',
+  confirmRegistration: 'com.atproto.space.confirmRegistration',
+  notifySpaceUpdate: 'com.atproto.space.notifySpaceUpdate',
+} as const;
+
 /**
  * Broker methods, used as the `lxm` claim of service-auth tokens: a token
  * minted for one method is refused by every other. The broker's routes are
@@ -33,4 +40,7 @@ export const BROKER_METHOD = {
   listRequests: `${NS}.broker.listRequests`,
   decideRequest: `${NS}.broker.decideRequest`,
   revoke: `${NS}.broker.revoke`,
+  watchSpaces: `${NS}.broker.watchSpaces`,
+  listChanges: `${NS}.broker.listChanges`,
+  ackChanges: `${NS}.broker.ackChanges`,
 } as const;

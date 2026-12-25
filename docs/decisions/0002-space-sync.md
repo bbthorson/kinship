@@ -1,48 +1,64 @@
-# 0002: Live updates come through a space sync service
+# 0002: Phones register for changes; Kinship only relays the notice
 
-Status: proposed (2026-11-19). Based on [Space sync](https://atproto.com/blog/space-sync); method
-names, credential lifetimes and cursor format weren't published yet when this was written.
+Status: proposed (2026-11-19, revised 2026-12-25). The broker's half is built. It has **not** been
+tried against a live PDS; "Before relying on this" lists what to check.
+
+The first version had Kinship run a sync service and consume its Jetstream. That needed recipients'
+sessions on a server and passed contact records through it in plaintext. The published protocol
+allows something smaller.
 
 ## What the protocol gives us
 
-Space records don't go through relays. A **sync service**, a backend that can be self-hosted next
-to an app, follows spaces and exposes them as a Jetstream that's compatible with existing clients,
-in `spaces` mode. Events carry the full record, the `space` it is in, and its author. Clients can
-replay from a cursor, then go live.
-
-The service has no account. To read a space it asks a user who already has read access for a
-short-lived delegation, then trades that with the space's authority (the issuer's PDS) for a
-credential. If that user loses access, it needs another reader or it stops following the space.
-The stream is for backends, and the app decides what each viewer may see.
+- To read a space, an app trades a delegation token for a credential by calling
+  `com.atproto.space.authorizeSpaceSync` on the issuer's PDS. The credential lasts 10 minutes by default.
+- That call can also register a `notify` endpoint and token. The caller and the endpoint
+  don't have to be the same party: the PDS only checks that the endpoint recognises the token
+  (`confirmRegistration`).
+- When the space changes, the PDS calls `notifySpaceUpdate` on the endpoint. It carries revisions,
+  never record data.
+- A registration lapses with its credential. At the next change, however much later, the PDS sends
+  one "registration expired" notice instead, and retries it for at least 72 hours.
 
 ## How Kinship uses it (Journey B)
 
 ```
-issuer's PDS ──signed write notice──▶ Kinship sync service ──Jetstream (spaces)──▶ Kinship notifier
- (space authority)                      (follows every space a                     │ looks up which recipients'
-                                         Kinship recipient can read)                │ devices hold that space
-                                                                                    ▼
-                                         recipient device ◀── silent push "space S changed"
-                                         pulls S with its own credential, patches op-sqlite + OS Contacts
+recipient's phone ──1. ask for a notify token──▶ broker
+        │
+        └──2. authorizeSpaceSync(notify: broker + token)──▶ issuer's PDS ──3. confirmRegistration──▶ broker
+                                       ... days later, the issuer moves house ...
+issuer's PDS ──4. notifySpaceUpdate──▶ broker ──5. silent push "check space S"──▶ recipient's phone
+recipient's phone ──6. authorizeSpaceSync again, pull S──▶ issuer's PDS
 ```
 
-- **Recipients supply the read access.** A Kinship user who subscribes to a contact's spaces grants the
-  sync service delegations for them at sign-in (an OAuth scope on `app.kinship.space.channel` and
-  `app.kinship.space.context`). Any one recipient per space is enough.
-- **Pushes carry no contact data.** A silent push only says which space changed. APNs and FCM would
-  otherwise see phone numbers and addresses, and Apple limits payloads to 4 KB anyway. The device
-  fetches the record itself, which also handles iOS background throttling: if the push is
-  dropped, the next app open pulls.
-- **The service keeps no records.** It stores its cursor and a `space → recipient devices` index,
-  and drops record bodies once the push is sent. It does **see** channel records in plaintext while
-  they pass through. That's a change to the PRD's threat model: "the broker holds no PII at rest",
-  not "Kinship never sees PII". Channel spaces are access-controlled, not encrypted (PRD § 1), so
-  this matches the protocol's own model. The vault is still never followed: it's encrypted, and it
-  has no readers besides its owner.
+- **Kinship holds no credentials and sees no records.** It stores a hashed token, the space ref, the
+  recipient's DID, a random device id and when the space last changed. It does learn who follows which
+  space and when it changes.
+- **Lapsing is the normal state.** Contact details change a few times a year, so nothing is renewed on
+  a timer. Any notice, "expired" included, means "check this space", and step 6 registers again.
+  The number of spaces therefore costs nothing while they're quiet.
+- **A push is a hint; the broker's list is the record.** The broker stores the change before it
+  answers the PDS. On open, the app calls `GET /api/v1/changes`, pulls those spaces, then acks them.
+- **Each device registers separately**, so one device's pull never hides a change from another.
+- **Revoked recipients drop out.** Revoking deletes their watches, and the broker answers the next
+  notice with a 400, which makes the PDS unregister it.
 
-## Hosting
+| Broker route | Caller |
+|---|---|
+| `POST /api/v1/watches`, `GET /api/v1/changes`, `POST /api/v1/changes/ack` | recipient's device, service auth |
+| `/xrpc/com.atproto.space.confirmRegistration`, `/xrpc/com.atproto.space.notifySpaceUpdate` | issuer's PDS, notify token |
 
-A Jetstream consumer is a long-lived outbound websocket. On Cloudflare that's a Durable Object (it
-holds the socket and the cursor, with alarms to reconnect); otherwise it's a small container. The
-sync service itself can be run for us or self-hosted, so pick whichever the SDK supports first.
-Not built: it waits on the SDK and the published endpoints.
+## Gaps
+
+- While a registration is active (the 10 minutes after a pull), delivery is best effort. A
+  change missed then is not noticed until the one after it. The app should compare `spaceRev` when it
+  next authorizes, and recheck every space occasionally (monthly, say).
+- Sending the push isn't built. Until it is, changes arrive when the app opens.
+
+## Before relying on this
+
+1. Register the broker's endpoint from a phone, on a Bluesky PDS.
+2. Let it lapse, change the record, and confirm that one expiry notice arrives.
+3. Check for a limit on registrations per space, since each device of each recipient holds one.
+
+If 1 or 2 fails, the fallback is the first version: a server-side sync service, with the sessions and
+plaintext that involves.

@@ -38,6 +38,6 @@ export default {
   },
 
   async scheduled(_event: ScheduledController, env: Env) {
-    await new D1ReplayGuard(env.DB).sweep();
+    await Promise.all([new D1ReplayGuard(env.DB).sweep(), new D1Store(env.DB).sweepRevocations(Date.now())]);
   },
 } satisfies ExportedHandler<Env>;

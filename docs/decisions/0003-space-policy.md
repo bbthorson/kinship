@@ -1,35 +1,56 @@
-# 0003: Channel and context spaces are member spaces on the Bluesky PDS
+# 0003: Channel and context spaces are managed spaces, and the broker decides access
 
-Status: proposed (2026-11-19). Planning assumption: the 2026-12-01 beta is the model, and every
-issuer whose cards sync live has an account on a Bluesky PDS that supports it.
-
-The beta offers three space policies: `com.atproto.personalspace.policy`,
-`com.atproto.memberspace.policy` (members set with `com.atproto.memberspace.putMembers` /
-`removeMembers`, 100 per call) and `com.atproto.managedspace.policy` (a `managingApp`, given as a
-`did#serviceId`, decides access).
+Status: proposed (2026-11-19, revised 2026-12-25). Built in the broker, not yet tried against a live PDS.
 
 | Space | Policy |
 |---|---|
-| Vault (`skey: self`) | personal space |
-| Channel, context | **member space** |
+| Vault (`skey: self`) | `com.atproto.personalspace.policy` |
+| Channel, context | `com.atproto.managedspace.policy`, `managingApp: <broker DID>#kinship_broker` |
 
-**Why member space, not managed space.** The membership calls are published. The managing-app
-access check isn't yet, and it would make the broker a dependency of every credential refresh:
-if the broker goes down, every recipient's live updates stop. With a member space, the PDS holds
-the member list and the broker is only needed while an invite is redeemed. That matches the sync
-model in 0002, where the authority decides membership.
+The first version chose member spaces, for two reasons that no longer hold:
 
-**Who calls `putMembers`.** On approval the call must be made as the issuer:
-- *Manual bundles.* The issuer's phone, when they tap Approve. It's online at that moment by definition.
-- *Auto bundles.* The broker, using an OAuth session the issuer granted with space-membership
-  scope limited to Kinship's space types. The broker then holds a token that can change the
-  membership of the issuer's Kinship spaces, and nothing else. If no scope is that narrow, auto
-  bundles fall back to a silent push that has the issuer's phone make the call, at the cost of
-  latency while it's offline.
+- *"The managing-app access check isn't published."* It is now: `com.atproto.managedspace.checkAccess`.
+- *"The broker can hold a token that changes membership and nothing else."* No such scope exists.
+  `putMembers` needs `manage=update`, which also allows `updateSpace` (including `publicRead`), and every
+  scope carries at least `read_self`, which reads the issuer's own records: the phone number itself.
 
-Revocation is `removeMembers` for the spaces the Grant Ledger says to drop (Journey C), from the
-phone. The broker's allowlist then mirrors the PDS member lists instead of being authoritative. It
-stays useful for redemption checks and as the sync service's `space → recipients` index.
+## How it works
 
-Check after 2026-12-01: the scope grammar for membership calls, and whether the 100-member cap
-applies per call or per space. One channel space shared with more than 100 people would hit the latter.
+The issuer's phone creates each space with the broker as managing app. When a recipient asks the
+issuer's PDS for a credential, the PDS calls the broker's `checkAccess` with service auth from the
+issuer. The broker answers `read` from its allowlist, and `write: false`, because only the issuer writes
+to these spaces and the PDS never asks about the issuer.
+
+- **Auto bundles** work while the issuer's phone is off: redeeming adds the allowlist row.
+- **Manual bundles** add the same row when the issuer approves.
+- **Revocation** deletes the row. The recipient's current credential still works until it expires, 10
+  minutes by default and 60 at most, so UI copy shouldn't promise an instant cut-off. After that the PDS
+  tells them `SpaceNotFound`, which the client should read as "no longer shared".
+
+Revoking also stops that person redeeming any earlier auto link that includes a revoked space. A link made
+afterwards works, since the issuer chose to share again, and a manual link still asks the issuer.
+
+All channel and context spaces use this one policy, because a space can belong to an auto and a manual
+bundle at once.
+
+## What it costs
+
+- **The broker must be up when a credential is issued.** If it's down, recipients keep the data they
+  have and can't refresh. Registrations survive the outage (decision 0002).
+- **A compromised broker could grant itself access** to any channel or context space, and so read
+  contact details. Its database alone still reveals none, but the PRD's "a broker breach leaks no
+  numbers" now holds only for stolen data, not for control of the running service or its domain. The
+  vault is unaffected: it's a personal space, and encrypted.
+- **The broker's DID is written into every space.** Changing it means an `updateSpace` per space from
+  each issuer's phone, so settle the name first (`docs/open-questions.md` § Naming).
+
+## Alternative: member spaces, changed only by the phone
+
+The broker would have no power to grant access. The price is that auto bundles wait until the issuer's
+phone wakes up, which breaks the 5-second handshake (Journey A). It stays available per space: the phone
+can switch a space to `memberspace` and add its members, and existing links keep the same space ref.
+
+## Still open
+
+- The phone has no way to list who is on the allowlist. It needs one for a "who can see this" screen,
+  and to move to member spaces.
