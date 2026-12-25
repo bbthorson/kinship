@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { samePhone } from './duplicates';
-import { formatAddress, formatDate, formatLabel, initials, mailUrl, mapUrl, telUrl, webUrl } from './format';
+import { formatAddress, formatDate, formatLabel, initials, mailUrl, mainNumber, mapUrl, telUrl, webUrl } from './format';
 import { parseDetail, parseSummaries } from './model';
 import { indexContacts, search } from './search';
-import { toSections } from './sections';
+import { toRows, toSections } from './sections';
 
 const row = (id: string, fullName: string | null, over: Record<string, unknown> = {}) => ({ id, fullName, company: null, thumbnail: null, isFavourite: null, phones: [], emails: [], ...over });
 const phones = (number: string) => ({ phones: [{ id: 'p', label: 'mobile', number }] });
@@ -76,15 +76,30 @@ describe('search', () => {
 });
 
 describe('toSections', () => {
-  it('groups accents together, favourites first and symbols last, each letter once', () => {
+  it('groups accents together with symbols last', () => {
     const { contacts } = parseSummaries([row('1', '3D Print'), row('2', 'Élodie'), row('3', 'Eve', { isFavourite: true }), row('4', 'emma'), row('5', 'Ян')]);
     expect(toSections(indexContacts(contacts)).map((s) => [s.title, s.data.map((c) => c.id)])).toEqual([
-      ['Favorites', ['3']], ['E', ['2', '4', '3']], ['Я', ['5']], ['#', ['1']],
+      ['E', ['2', '4', '3']], ['Я', ['5']], ['#', ['1']],
     ]);
   });
 });
 
+describe('toRows', () => {
+  it('records where each letter starts', () => {
+    const { contacts } = parseSummaries([row('1', 'Al'), row('2', 'Ann'), row('3', 'Bo')]);
+    const { rows, starts } = toRows(toSections(indexContacts(contacts)));
+    expect(starts).toEqual([{ title: 'A', row: 0 }, { title: 'B', row: 3 }]);
+    expect(rows).toHaveLength(5);
+  });
+});
+
 describe('format', () => {
+  it('prefers a mobile number for the main buttons', () => {
+    expect(mainNumber([{ label: 'work', number: '1' }, { label: 'workmobile', number: '2' }])).toBe('2');
+    expect(mainNumber([{ label: 'mobile' }, { label: 'work', number: '1' }])).toBe('1');
+    expect(mainNumber([])).toBeUndefined();
+  });
+
   it('builds links that survive odd input', () => {
     expect(telUrl('+44 (0) 7700-900')).toBe('tel:+447700900');
     expect(telUrl('*#06#')).toBe('tel:*%2306%23');

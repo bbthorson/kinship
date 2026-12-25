@@ -3,11 +3,12 @@
     "name": "Kinship",
     "slug": "kinship",
     "scheme": "kinship",
-    "version": "0.1.0",
+    "version": "0.2.0",
     "platforms": ["android"],
     "userInterfaceStyle": "automatic",
     "android": {
       "package": "app.kinship.mobile",
+      "versionCode": 2,
       "allowBackup": false,
       "blockedPermissions": [
         "android.permission.WRITE_CONTACTS",
@@ -16,7 +17,28 @@
         "android.permission.WRITE_EXTERNAL_STORAGE"
       ]
     },
-    "plugins": ["expo-router", "expo-contacts"],
+    "plugins": [
+      "expo-router",
+      "expo-contacts",
+      [
+        "expo-font",
+        {
+          "android": {
+            "fonts": [
+              {
+                "fontFamily": "Figtree",
+                "fontDefinitions": [
+                { "path": "../../node_modules/@expo-google-fonts/figtree/400Regular/Figtree_400Regular.ttf", "weight": 400 },
+                { "path": "../../node_modules/@expo-google-fonts/figtree/500Medium/Figtree_500Medium.ttf", "weight": 500 },
+                { "path": "../../node_modules/@expo-google-fonts/figtree/600SemiBold/Figtree_600SemiBold.ttf", "weight": 600 },
+                { "path": "../../node_modules/@expo-google-fonts/figtree/700Bold/Figtree_700Bold.ttf", "weight": 700 }
+                ]
+              }
+            ]
+          }
+        }
+      ]
+    ],
     "owner": "bbthorson",
     "extra": { "eas": { "projectId": "7631c494-bc3d-438d-bf07-e2194ca34de6" } }
   }

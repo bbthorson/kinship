@@ -18,7 +18,11 @@ To get an installable APK without the Android SDK, build it on Expo's servers (t
 
 - `src/contacts/`: reading, validating, searching and grouping. Only `native.ts` and `provider.tsx` touch the
   phone, so the rest is tested without one.
-- `src/app/`: the two screens. `src/ui/`: shared pieces.
+- `src/app/`: home (the next birthdays and other dates, then favorites), everyone (search and A–Z), and a
+  contact. `src/ui/`: shared pieces.
+
+`expo-contacts` fails a whole request if one contact has a date in an unusual format. So dates are always read
+separately, through `read-around.ts`, which skips only the contacts responsible.
 
 React and a few native libraries are pinned by `overrides` in the root `package.json` to the versions Expo
 expects. Update them together with `expo`.

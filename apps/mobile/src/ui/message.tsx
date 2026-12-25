@@ -1,4 +1,5 @@
-import { Pressable, Text, View } from 'react-native';
+import { Pressable, View } from 'react-native';
+import { Text } from './text';
 import { useTheme } from './theme';
 
 /** A full-screen explanation with at most one thing to do about it. */

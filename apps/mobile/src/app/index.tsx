@@ -1,120 +1,142 @@
-import { useRouter } from 'expo-router';
-import { memo, useCallback, useDeferredValue, useMemo, useState } from 'react';
-import { ActivityIndicator, Linking, Pressable, SectionList, Text, TextInput, View } from 'react-native';
+import { Link, useRouter } from 'expo-router';
+import { useMemo } from 'react';
+import { Pressable, ScrollView, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { capitalize, mainNumber, smsUrl, telUrl } from '../contacts/format';
 import type { ContactSummary } from '../contacts/model';
-import { useContacts } from '../contacts/provider';
-import { search } from '../contacts/search';
-import { toSections } from '../contacts/sections';
+import { firstName, headline, milestone, type Occasion, pickFeatured, today, upcoming, when } from '../contacts/occasions';
+import type { ReadyContacts } from '../contacts/provider';
 import { Avatar } from '../ui/avatar';
-import { Message } from '../ui/message';
+import { LinkButton } from '../ui/button';
+import { ContactsGate } from '../ui/contacts-gate';
+import { Flower } from '../ui/flower';
+import { Icon } from '../ui/icon';
+import { Text } from '../ui/text';
 import { useTheme } from '../ui/theme';
 
-const Row = memo(function Row({ contact, onOpen }: { contact: ContactSummary; onOpen: (id: string) => void }) {
+const COMING_UP = 3;
+
+function Featured({ occasion, onOpen }: { occasion: Occasion; onOpen: (id: string) => void }) {
   const t = useTheme();
-  const company = contact.company !== contact.displayName ? contact.company : undefined;
+  const { contact } = occasion;
+  const number = mainNumber(contact.phones);
+  const years = milestone(occasion);
+  return (
+    <View style={{ borderRadius: 28, backgroundColor: t.card, overflow: 'hidden', padding: 20, gap: 14 }}>
+      <Flower />
+      <Pressable accessibilityRole="button" accessibilityHint="Opens this contact" onPress={() => onOpen(contact.id)} style={{ gap: 14, paddingRight: 120 }}>
+        <Avatar name={contact.displayName} uri={contact.thumbnail} size={72} />
+        <View style={{ gap: 4 }}>
+          <Text style={{ color: t.onCard, fontSize: 27, lineHeight: 31, fontWeight: '700' }}>{headline(occasion)}</Text>
+          {years ? <Text style={{ color: t.onCard, fontSize: 17 }}>{years}</Text> : null}
+        </View>
+      </Pressable>
+      {number ? (
+        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10 }}>
+          <LinkButton label="Call" icon="call" name={`Call ${contact.displayName}`} url={telUrl(number)} color={t.onCardStrong} background={t.cardStrong} />
+          <LinkButton label="Message" icon="message" name={`Message ${contact.displayName}`} url={smsUrl(number)} color={t.cardStrong} background={t.onCardStrong} />
+        </View>
+      ) : null}
+    </View>
+  );
+}
+
+function ComingUp({ occasion, onOpen }: { occasion: Occasion; onOpen: (id: string) => void }) {
+  const t = useTheme();
+  const years = milestone(occasion);
+  const what = occasion.kind === 'other' ? occasion.label : occasion.kind === 'birthday' ? 'Birthday' : 'Anniversary';
+  const day = capitalize(when(occasion));
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={company ? `${contact.displayName}, ${company}` : contact.displayName}
-      onPress={() => onOpen(contact.id)}
-      android_ripple={{ color: t.line }}
-      style={{ flexDirection: 'row', alignItems: 'center', gap: 16, paddingHorizontal: 16, paddingVertical: 8, minHeight: 60 }}
+      onPress={() => onOpen(occasion.contact.id)}
+      style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 14, paddingVertical: 8, opacity: pressed ? 0.6 : 1 })}
     >
-      <Avatar name={contact.displayName} uri={contact.thumbnail} size={44} />
+      <Avatar name={occasion.contact.displayName} uri={occasion.contact.thumbnail} size={48} />
       <View style={{ flex: 1 }}>
-        <Text numberOfLines={1} style={{ color: t.text, fontSize: 17 }}>{contact.displayName}</Text>
-        {company ? <Text numberOfLines={1} style={{ color: t.muted, fontSize: 14 }}>{company}</Text> : null}
+        <Text numberOfLines={1} style={{ fontWeight: '500' }}>{occasion.contact.displayName}</Text>
+        <Text style={{ color: t.muted, fontSize: 15 }}>{[what, day, years].filter(Boolean).join(' · ')}</Text>
       </View>
     </Pressable>
   );
-});
+}
 
-export default function ContactList() {
+function Favorite({ contact, onOpen }: { contact: ContactSummary; onOpen: (id: string) => void }) {
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={contact.displayName}
+      onPress={() => onOpen(contact.id)}
+      style={({ pressed }) => ({ width: '25%', alignItems: 'center', gap: 8, paddingHorizontal: 4, opacity: pressed ? 0.6 : 1 })}
+    >
+      <Avatar name={contact.displayName} uri={contact.thumbnail} size={68} />
+      <Text numberOfLines={1} style={{ fontSize: 15, fontWeight: '500' }}>{firstName(contact)}</Text>
+    </Pressable>
+  );
+}
+
+function Home({ index, datesSkipped }: ReadyContacts) {
   const t = useTheme();
   const router = useRouter();
   const insets = useSafeAreaInsets();
-  const { state, requestPermission, reload } = useContacts();
-  const [query, setQuery] = useState('');
-  const deferred = useDeferredValue(query);
-  const searching = deferred.trim() !== '';
+  const open = (id: string) => router.push({ pathname: '/contact/[id]', params: { id } });
 
-  const index = state.status === 'ready' ? state.index : null;
-  const sections = useMemo(() => {
-    if (!index) return [];
-    if (!searching) return toSections(index);
-    const data = search(index, deferred);
-    return data.length > 0 ? [{ title: '', data }] : [];
-  }, [index, searching, deferred]);
+  // `index` is new after every reload, including each return to the app, so the day stays right.
+  const { favorites, featured, next } = useMemo(() => {
+    const contacts = index.map((i) => i.contact);
+    const all = upcoming(contacts, today());
+    const first = pickFeatured(all);
+    return { favorites: contacts.filter((c) => c.isFavourite), featured: first, next: all.filter((o) => o !== first).slice(0, COMING_UP) };
+  }, [index]);
 
-  const open = useCallback((id: string) => router.push({ pathname: '/contact/[id]', params: { id } }), [router]);
-
-  if (state.status === 'loading') return <ActivityIndicator style={{ flex: 1 }} color={t.accent} accessibilityLabel="Loading contacts" />;
-  if (state.status === 'error') {
-    return <Message title="Couldn't load your contacts" body="Android didn't return them. They're still on your phone." action={{ label: 'Try again', onPress: () => void reload() }} />;
-  }
-  if (state.status === 'needs-permission') {
-    return state.canAsk ? (
-      <Message
-        title="See your contacts here"
-        body="Kinship shows the contacts already on this phone. This version can only read them. It can't change or delete anything, and they stay on your phone."
-        action={{ label: 'Allow contacts', onPress: () => void requestPermission() }}
-      />
-    ) : (
-      <Message
-        title="Contacts access is off"
-        body="To turn it on, open Settings, then Permissions, then Contacts."
-        action={{ label: 'Open settings', onPress: () => void Linking.openSettings() }}
-      />
-    );
-  }
-
-  const total = state.index.length;
+  const heading = { fontSize: 17, fontWeight: '600' } as const;
   return (
-    <View style={{ flex: 1 }}>
-      <View style={{ paddingHorizontal: 16, paddingBottom: 8 }}>
-        <TextInput
-          value={query}
-          onChangeText={setQuery}
-          placeholder={`Search ${total} ${total === 1 ? 'contact' : 'contacts'}`}
-          placeholderTextColor={t.muted}
-          accessibilityLabel="Search contacts"
-          autoCorrect={false}
-          autoCapitalize="none"
-          returnKeyType="search"
-          style={{ backgroundColor: t.surface, color: t.text, borderRadius: 24, paddingHorizontal: 20, minHeight: 48, fontSize: 16 }}
-        />
-      </View>
-      <SectionList
-        sections={sections}
-        // A favourite is also listed under its letter.
-        keyExtractor={(c) => c.id}
-        renderItem={({ item }) => <Row contact={item} onOpen={open} />}
-        renderSectionHeader={({ section }) =>
-          section.title ? (
-            <Text accessibilityRole="header" style={{ color: t.accent, backgroundColor: t.background, fontSize: 14, fontWeight: '600', paddingHorizontal: 16, paddingTop: 12, paddingBottom: 4 }}>
-              {section.title}
-            </Text>
-          ) : null
-        }
-        stickySectionHeadersEnabled
-        keyboardShouldPersistTaps="handled"
-        keyboardDismissMode="on-drag"
-        initialNumToRender={14}
-        contentContainerStyle={{ paddingBottom: insets.bottom + 16 }}
-        ListEmptyComponent={
-          <Text style={{ color: t.muted, fontSize: 16, padding: 24 }}>
-            {searching ? `No contacts match "${deferred.trim()}".` : 'There are no contacts on this phone yet.'}
+    <View style={{ flex: 1, paddingTop: insets.top }}>
+      <ScrollView contentContainerStyle={{ paddingHorizontal: 20, paddingTop: 20, paddingBottom: 16, gap: 24 }}>
+        <Text accessibilityRole="header" style={{ fontSize: 30, fontWeight: '700', marginBottom: -8 }}>
+          {new Date().toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' })}
+        </Text>
+        {featured ? (
+          <Featured occasion={featured} onOpen={open} />
+        ) : (
+          <View style={{ borderRadius: 28, backgroundColor: t.surface, padding: 20 }}>
+            <Text style={{ color: t.muted, lineHeight: 24 }}>Birthdays and other dates saved in your contacts will show up here.</Text>
+          </View>
+        )}
+        {next.length > 0 ? (
+          <View style={{ gap: 4 }}>
+            <Text accessibilityRole="header" style={heading}>Coming up</Text>
+            {next.map((o) => <ComingUp key={`${o.contact.id} ${o.label} ${o.days}`} occasion={o} onOpen={open} />)}
+          </View>
+        ) : null}
+        <View style={{ gap: 14 }}>
+          <Text accessibilityRole="header" style={heading}>Favorites</Text>
+          {favorites.length > 0 ? (
+            <View style={{ flexDirection: 'row', flexWrap: 'wrap', rowGap: 18, marginHorizontal: -4 }}>
+              {favorites.map((c) => <Favorite key={c.id} contact={c} onOpen={open} />)}
+            </View>
+          ) : (
+            <Text style={{ color: t.muted, lineHeight: 24 }}>Star someone in your phone's contacts app and they'll show up here.</Text>
+          )}
+        </View>
+        {datesSkipped > 0 ? (
+          <Text style={{ color: t.muted, fontSize: 14 }}>
+            {datesSkipped === 1 ? "1 contact has a date Kinship can't read." : `${datesSkipped} contacts have a date Kinship can't read.`}
           </Text>
-        }
-        ListFooterComponent={
-          state.unreadable > 0 && !searching ? (
-            <Text style={{ color: t.muted, fontSize: 14, padding: 16 }}>
-              {state.unreadable === 1 ? "1 contact couldn't be read and isn't shown." : `${state.unreadable} contacts couldn't be read and aren't shown.`}
-            </Text>
-          ) : undefined
-        }
-      />
+        ) : null}
+      </ScrollView>
+      <View style={{ paddingHorizontal: 20, paddingTop: 12, paddingBottom: insets.bottom + 12 }}>
+        <Link href="/everyone" asChild>
+          <Pressable accessibilityRole="button" style={{ flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 56, paddingHorizontal: 20, borderRadius: 28, backgroundColor: t.surface }}>
+            <Icon name="search" color={t.muted} />
+            <Text style={{ color: t.muted }}>Search {index.length.toLocaleString()} {index.length === 1 ? 'contact' : 'contacts'}</Text>
+          </Pressable>
+        </Link>
+      </View>
     </View>
   );
+}
+
+export default function HomeScreen() {
+  return <ContactsGate>{(ready) => <Home {...ready} />}</ContactsGate>;
 }

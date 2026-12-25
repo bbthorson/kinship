@@ -1,116 +1,172 @@
-import { useLocalSearchParams } from 'expo-router';
+import { useLocalSearchParams, useRouter } from 'expo-router';
 import { type ReactNode, useEffect, useState } from 'react';
-import { ActivityIndicator, Linking, Pressable, ScrollView, Text, ToastAndroid, View } from 'react-native';
+import { ActivityIndicator, Pressable, ScrollView, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { formatAddress, formatDate, formatLabel, mailUrl, mapUrl, smsUrl, telUrl, webUrl } from '../../contacts/format';
+import { capitalize, formatAddress, formatDate, formatLabel, mailUrl, mainNumber, mapUrl, smsUrl, telUrl, webUrl } from '../../contacts/format';
 import type { ContactDetail } from '../../contacts/model';
 import { loadDetail } from '../../contacts/native';
+import { milestone, type Occasion, today, upcoming, when } from '../../contacts/occasions';
 import { useContacts } from '../../contacts/provider';
 import { Avatar } from '../../ui/avatar';
+import { LinkButton } from '../../ui/button';
+import { Icon } from '../../ui/icon';
 import { Message } from '../../ui/message';
+import { Text } from '../../ui/text';
 import { useTheme } from '../../ui/theme';
 
-async function openUrl(url: string) {
-  try {
-    await Linking.openURL(url);
-  } catch {
-    ToastAndroid.show('No app on this phone can open that', ToastAndroid.SHORT);
-  }
-}
-
-function Action({ label, name, url }: { label: string; name: string; url: string }) {
+function DateTile({ occasion }: { occasion: Occasion }) {
   const t = useTheme();
+  const soon = occasion.days < 7;
+  const color = soon ? t.onPetal : t.text;
+  const day = capitalize(when(occasion));
   return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLabel={name}
-      onPress={() => void openUrl(url)}
-      android_ripple={{ color: t.line }}
-      style={{ backgroundColor: t.surface, borderRadius: 12, minHeight: 48, paddingHorizontal: 16, justifyContent: 'center' }}
-    >
-      <Text style={{ color: t.accent, fontSize: 15, fontWeight: '600' }}>{label}</Text>
-    </Pressable>
+    <View accessible style={{ flexGrow: 1, flexBasis: '45%', borderRadius: 22, padding: 16, backgroundColor: soon ? t.petal : t.surface }}>
+      <Text style={{ color, fontSize: 15, fontWeight: '500' }}>{occasion.label}</Text>
+      <Text style={{ color, fontSize: 23, fontWeight: '700', marginTop: 4 }}>{day}</Text>
+      {occasion.years !== undefined ? <Text style={{ color, fontSize: 15 }}>{milestone(occasion)}</Text> : null}
+    </View>
   );
 }
 
 function Field({ label, value, children }: { label: string; value: string; children?: ReactNode }) {
   const t = useTheme();
   return (
-    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 12, borderTopWidth: 1, borderTopColor: t.line }}>
-      <View style={{ flex: 1 }}>
+    <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 8, paddingVertical: 12, borderTopWidth: 1, borderTopColor: t.line }}>
+      <View style={{ flexGrow: 1, flexShrink: 1, flexBasis: 140 }}>
         <Text style={{ color: t.muted, fontSize: 14 }}>{label}</Text>
-        <Text selectable style={{ color: t.text, fontSize: 17, lineHeight: 24 }}>{value}</Text>
+        <Text selectable style={{ lineHeight: 24 }}>{value}</Text>
       </View>
       {children}
     </View>
   );
 }
 
+function Details({ contact, datesSkipped }: { contact: ContactDetail; datesSkipped: boolean }) {
+  const t = useTheme();
+  const small = { color: t.accent, background: t.surface, style: { paddingHorizontal: 16, borderRadius: 24 } };
+  const work = [contact.jobTitle, contact.department, contact.company].filter(Boolean).join(', ');
+  const main = mainNumber(contact.phones);
+  const address = contact.emails.find((e) => e.address)?.address;
+  const occasions = upcoming([contact], today());
+  // The big buttons cover the only number, so its row doesn't repeat them.
+  const several = contact.phones.filter((p) => p.number).length > 1;
+  const born = contact.dates.find((d) => d.label?.toLowerCase() === 'birthday' && d.date?.year && milestoneKnown(occasions))?.date;
+  return (
+    <>
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 18 }}>
+        <Avatar name={contact.displayName} uri={contact.image ?? contact.thumbnail} size={104} />
+        <View style={{ flex: 1, gap: 6 }}>
+          <Text accessibilityRole="header" selectable style={{ fontSize: 30, lineHeight: 34, fontWeight: '700' }}>{contact.displayName}</Text>
+          {work && work !== contact.displayName ? <Text style={{ color: t.muted, fontSize: 16 }}>{work}</Text> : null}
+        </View>
+      </View>
+      {main || address ? (
+        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10, marginTop: 22 }}>
+          {main ? (
+            <>
+              <LinkButton label="Call" icon="call" name={`Call ${main}`} url={telUrl(main)} color={t.onAccent} background={t.accent} style={{ flexGrow: 1, minHeight: 56 }} />
+              <LinkButton label="Message" icon="message" name={`Message ${main}`} url={smsUrl(main)} color={t.text} background={t.surface} style={{ flexGrow: 1, minHeight: 56 }} />
+            </>
+          ) : address ? (
+            <LinkButton label="Email" icon="mail" name={`Email ${address}`} url={mailUrl(address)} color={t.onAccent} background={t.accent} style={{ flexGrow: 1, minHeight: 56 }} />
+          ) : null}
+        </View>
+      ) : null}
+      {occasions.length > 0 ? (
+        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10, marginTop: 10 }}>
+          {occasions.map((o) => <DateTile key={`${o.label} ${o.days}`} occasion={o} />)}
+        </View>
+      ) : null}
+      {datesSkipped ? <Text style={{ color: t.muted, fontSize: 14, marginTop: 10 }}>This contact has a date Kinship can't read.</Text> : null}
+      <View style={{ marginTop: 22 }}>
+        {contact.note ? <Field label="Note" value={contact.note} /> : null}
+        {contact.phones.map((p) =>
+          p.number ? (
+            <Field key={p.id} label={formatLabel(p.label, 'Phone')} value={p.number}>
+              {several ? (
+                <>
+                  <LinkButton label="Message" name={`Message ${p.number}`} url={smsUrl(p.number)} {...small} />
+                  <LinkButton label="Call" name={`Call ${p.number}`} url={telUrl(p.number)} {...small} />
+                </>
+              ) : null}
+            </Field>
+          ) : null,
+        )}
+        {contact.emails.map((e) =>
+          e.address ? (
+            <Field key={e.id} label={formatLabel(e.label, 'Email')} value={e.address}>
+              <LinkButton label="Email" name={`Email ${e.address}`} url={mailUrl(e.address)} {...small} />
+            </Field>
+          ) : null,
+        )}
+        {contact.addresses.map((a) => {
+          const text = formatAddress(a);
+          return text ? (
+            <Field key={a.id} label={formatLabel(a.label, 'Address')} value={text}>
+              <LinkButton label="Map" name={`Show ${formatLabel(a.label, 'address')} on a map`} url={mapUrl(text)} {...small} />
+            </Field>
+          ) : null;
+        })}
+        {born ? <Field label="Born" value={formatDate(born)} /> : null}
+        {contact.extraNames.map((n) => (n.name ? <Field key={n.id} label={formatLabel(n.label, 'Nickname')} value={n.name} /> : null))}
+        {contact.relations.map((r) => (r.name ? <Field key={r.id} label={formatLabel(r.label, 'Related person')} value={r.name} /> : null))}
+        {contact.urlAddresses.map((u) => {
+          if (!u.url) return null;
+          const url = webUrl(u.url);
+          return (
+            <Field key={u.id} label={formatLabel(u.label, 'Website')} value={u.url}>
+              {url ? <LinkButton label="Open" name={`Open ${u.url}`} url={url} {...small} /> : null}
+            </Field>
+          );
+        })}
+      </View>
+    </>
+  );
+}
+
+/** A made-up year, such as 1604, gives no age and shouldn't be shown as a birth year. */
+const milestoneKnown = (occasions: readonly Occasion[]) => occasions.some((o) => o.kind === 'birthday' && o.years !== undefined);
+
 export default function ContactScreen() {
   const t = useTheme();
+  const router = useRouter();
   const insets = useSafeAreaInsets();
   const { id } = useLocalSearchParams<{ id: string }>();
   const { revision } = useContacts();
-  const [contact, setContact] = useState<ContactDetail | null | undefined>();
+  const [loaded, setLoaded] = useState<Awaited<ReturnType<typeof loadDetail>> | undefined>();
 
   useEffect(() => {
     let current = true;
     loadDetail(id).then(
-      (c) => current && setContact(c),
-      () => current && setContact(null),
+      (c) => current && setLoaded(c),
+      () => current && setLoaded(null),
     );
     return () => {
       current = false;
     };
   }, [id, revision]);
 
-  if (contact === undefined) return <ActivityIndicator style={{ flex: 1 }} color={t.accent} accessibilityLabel="Loading contact" />;
-  if (contact === null) return <Message title="Couldn't open this contact" body="It may have been deleted or merged with another contact." />;
-
-  const work = [contact.jobTitle, contact.department, contact.company].filter(Boolean).join(', ');
   return (
-    <ScrollView contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: insets.bottom + 24 }}>
-      <View style={{ alignItems: 'center', gap: 8, paddingBottom: 24 }}>
-        <Avatar name={contact.displayName} uri={contact.image ?? contact.thumbnail} size={112} />
-        <Text accessibilityRole="header" style={{ color: t.text, fontSize: 26, fontWeight: '600', textAlign: 'center' }}>{contact.displayName}</Text>
-        {work && work !== contact.displayName ? <Text style={{ color: t.muted, fontSize: 16, textAlign: 'center' }}>{work}</Text> : null}
+    <View style={{ flex: 1, paddingTop: insets.top }}>
+      <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingHorizontal: 8, minHeight: 56 }}>
+        <Pressable accessibilityRole="button" accessibilityLabel="Back" onPress={() => router.back()} style={{ width: 48, height: 48, alignItems: 'center', justifyContent: 'center' }}>
+          <Icon name="back" color={t.text} size={24} />
+        </Pressable>
+        {loaded?.contact.isFavourite ? (
+          <View accessible accessibilityLabel="Favorite" style={{ width: 48, height: 48, alignItems: 'center', justifyContent: 'center' }}>
+            <Icon name="star" color={t.star} filled />
+          </View>
+        ) : null}
       </View>
-      {contact.phones.map((p) =>
-        p.number ? (
-          <Field key={p.id} label={formatLabel(p.label, 'Phone')} value={p.number}>
-            <Action label="Message" name={`Message ${p.number}`} url={smsUrl(p.number)} />
-            <Action label="Call" name={`Call ${p.number}`} url={telUrl(p.number)} />
-          </Field>
-        ) : null,
+      {loaded === undefined ? (
+        <ActivityIndicator style={{ flex: 1 }} color={t.accent} accessibilityLabel="Loading contact" />
+      ) : loaded === null ? (
+        <Message title="Couldn't open this contact" body="It may have been deleted or merged with another contact." />
+      ) : (
+        <ScrollView contentContainerStyle={{ paddingHorizontal: 20, paddingTop: 4, paddingBottom: insets.bottom + 24 }}>
+          <Details {...loaded} />
+        </ScrollView>
       )}
-      {contact.emails.map((e) =>
-        e.address ? (
-          <Field key={e.id} label={formatLabel(e.label, 'Email')} value={e.address}>
-            <Action label="Email" name={`Email ${e.address}`} url={mailUrl(e.address)} />
-          </Field>
-        ) : null,
-      )}
-      {contact.addresses.map((a) => {
-        const text = formatAddress(a);
-        return text ? (
-          <Field key={a.id} label={formatLabel(a.label, 'Address')} value={text}>
-            <Action label="Map" name={`Show ${formatLabel(a.label, 'address')} on a map`} url={mapUrl(text)} />
-          </Field>
-        ) : null;
-      })}
-      {contact.dates.map((d) => (d.date ? <Field key={d.id} label={formatLabel(d.label, 'Date')} value={formatDate(d.date)} /> : null))}
-      {contact.extraNames.map((n) => (n.name ? <Field key={n.id} label={formatLabel(n.label, 'Nickname')} value={n.name} /> : null))}
-      {contact.relations.map((r) => (r.name ? <Field key={r.id} label={formatLabel(r.label, 'Related person')} value={r.name} /> : null))}
-      {contact.urlAddresses.map((u) => {
-        if (!u.url) return null;
-        const url = webUrl(u.url);
-        return (
-          <Field key={u.id} label={formatLabel(u.label, 'Website')} value={u.url}>
-            {url ? <Action label="Open" name={`Open ${u.url}`} url={url} /> : null}
-          </Field>
-        );
-      })}
-      {contact.note ? <Field label="Note" value={contact.note} /> : null}
-    </ScrollView>
+    </View>
   );
 }

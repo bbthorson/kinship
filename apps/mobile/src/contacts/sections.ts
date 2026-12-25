@@ -6,7 +6,7 @@ export interface Section {
   data: ContactSummary[];
 }
 
-/** Favourites, then one section per first letter, then `#` for anything that isn't a letter. */
+/** One section per first letter, then `#` for anything that isn't a letter. */
 export function toSections(index: readonly IndexedContact[]): Section[] {
   const letters = new Map<string, ContactSummary[]>();
   const rest: ContactSummary[] = [];
@@ -20,10 +20,22 @@ export function toSections(index: readonly IndexedContact[]): Section[] {
       else letters.set(title, [contact]);
     }
   }
-  const favourites = index.filter((i) => i.contact.isFavourite).map((i) => i.contact);
   return [
-    ...(favourites.length > 0 ? [{ title: 'Favorites', data: favourites }] : []),
     ...[...letters].map(([title, data]) => ({ title, data })),
     ...(rest.length > 0 ? [{ title: '#', data: rest }] : []),
   ];
+}
+
+export type ListRow = { kind: 'letter'; title: string } | { kind: 'contact'; contact: ContactSummary };
+
+/** One flat list, plus where each letter starts, so the A–Z strip can jump without drawing what's between. */
+export function toRows(sections: readonly Section[]): { rows: ListRow[]; starts: { title: string; row: number }[] } {
+  const rows: ListRow[] = [];
+  const starts: { title: string; row: number }[] = [];
+  for (const { title, data } of sections) {
+    starts.push({ title, row: rows.length });
+    rows.push({ kind: 'letter', title });
+    for (const contact of data) rows.push({ kind: 'contact', contact });
+  }
+  return { rows, starts };
 }

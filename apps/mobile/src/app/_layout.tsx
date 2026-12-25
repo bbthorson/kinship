@@ -8,17 +8,7 @@ export default function Layout() {
   return (
     <ContactsProvider>
       <StatusBar style="auto" />
-      <Stack
-        screenOptions={{
-          headerStyle: { backgroundColor: t.background },
-          headerTintColor: t.text,
-          headerShadowVisible: false,
-          contentStyle: { backgroundColor: t.background },
-        }}
-      >
-        <Stack.Screen name="index" options={{ title: 'Contacts' }} />
-        <Stack.Screen name="contact/[id]" options={{ title: '' }} />
-      </Stack>
+      <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: t.background } }} />
     </ContactsProvider>
   );
 }

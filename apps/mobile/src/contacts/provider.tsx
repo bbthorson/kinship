@@ -4,11 +4,18 @@ import { AppState } from 'react-native';
 import { loadSummaries } from './native';
 import { type IndexedContact, indexContacts } from './search';
 
+export interface ReadyContacts {
+  status: 'ready';
+  index: IndexedContact[];
+  unreadable: number;
+  datesSkipped: number;
+}
+
 type State =
   | { status: 'loading' }
   | { status: 'needs-permission'; canAsk: boolean }
   | { status: 'error' }
-  | { status: 'ready'; index: IndexedContact[]; unreadable: number };
+  | ReadyContacts;
 
 interface ContactsValue {
   state: State;
@@ -39,8 +46,8 @@ export function ContactsProvider({ children }: { children: ReactNode }) {
     try {
       const permission = await getPermissionsAsync();
       if (permission.granted) {
-        const { contacts, unreadable } = await loadSummaries();
-        next = { status: 'ready', index: indexContacts(contacts), unreadable };
+        const { contacts, unreadable, datesSkipped } = await loadSummaries();
+        next = { status: 'ready', index: indexContacts(contacts), unreadable, datesSkipped };
       } else next = { status: 'needs-permission', canAsk: permission.canAskAgain };
     } catch (err) {
       // The error's name only: a message could quote a contact.

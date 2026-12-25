@@ -1,20 +1,42 @@
 import { Contact, ContactField } from 'expo-contacts';
-import { type ContactDetail, type ContactSummary, parseDetail, parseSummaries } from './model';
+import { type ContactDetail, type ContactSummary, parseDates, parseDetail, parseSummaries } from './model';
+import { readAround } from './read-around';
 
 /**
  * The only file that touches the phone's contacts. It reads and never writes:
  * app.json removes WRITE_CONTACTS, so Android would refuse a write anyway.
+ *
+ * Dates are read apart from everything else because one that Android stored in
+ * an unusual format makes the whole request fail.
  */
-const SUMMARY = [ContactField.FULL_NAME, ContactField.COMPANY, ContactField.THUMBNAIL, ContactField.IS_FAVOURITE, ContactField.PHONES, ContactField.EMAILS] as const;
+const SUMMARY = [
+  ContactField.FULL_NAME, ContactField.GIVEN_NAME, ContactField.COMPANY, ContactField.THUMBNAIL, ContactField.IS_FAVOURITE,
+  ContactField.PHONES, ContactField.EMAILS,
+] as const;
 const DETAIL = [
   ...SUMMARY, ContactField.IMAGE, ContactField.JOB_TITLE, ContactField.DEPARTMENT, ContactField.NOTE, ContactField.ADDRESSES,
-  ContactField.DATES, ContactField.RELATIONS, ContactField.URL_ADDRESSES, ContactField.EXTRA_NAMES,
+  ContactField.RELATIONS, ContactField.URL_ADDRESSES, ContactField.EXTRA_NAMES,
 ] as const;
+const DATES = [ContactField.DATES] as const;
 
-export async function loadSummaries(): Promise<{ contacts: ContactSummary[]; unreadable: number }> {
-  return parseSummaries(await Contact.getAllDetails(SUMMARY));
+export interface LoadedContacts {
+  contacts: ContactSummary[];
+  /** Contacts that couldn't be read at all. */
+  unreadable: number;
+  /** Contacts shown without their dates, because a date couldn't be read. */
+  datesSkipped: number;
 }
 
-export async function loadDetail(id: string): Promise<ContactDetail | null> {
-  return parseDetail(id, await new Contact(id).getDetails(DETAIL));
+export async function loadSummaries(): Promise<LoadedContacts> {
+  const rows = await Contact.getAllDetails(SUMMARY);
+  const dates = await readAround(rows.length, (range) => Contact.getAllDetails(DATES, range));
+  return { ...parseSummaries(rows, parseDates(dates.rows)), datesSkipped: dates.skipped };
+}
+
+export async function loadDetail(id: string): Promise<{ contact: ContactDetail; datesSkipped: boolean } | null> {
+  const native = new Contact(id);
+  const row = await native.getDetails(DETAIL);
+  const dates = await native.getDetails(DATES).catch(() => null);
+  const contact = parseDetail(id, { ...row, dates: dates?.dates });
+  return contact && { contact, datesSkipped: dates === null };
 }

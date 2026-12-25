@@ -14,6 +14,7 @@ const Email = z.object({ id: z.string(), label: text, address: text });
 const SummaryRow = z.object({
   id: z.string().min(1),
   fullName: text,
+  givenName: text,
   company: text,
   thumbnail: text,
   isFavourite: z.boolean().nullish().transform((v) => v ?? false),
@@ -28,20 +29,24 @@ const ContactDate = z.object({
 });
 export type ContactDate = z.infer<typeof ContactDate>;
 
+// A date Android stored in a form we can't read is dropped, not fatal.
+const Dates = list(z.object({ id: z.string(), label: text, date: ContactDate.nullish().catch(null) }));
+export type DatedEntry = z.infer<typeof Dates>[number];
+const DatesRow = z.object({ id: z.string().min(1), dates: Dates });
+
 const DetailRow = SummaryRow.extend({
   image: text,
   jobTitle: text,
   department: text,
   note: text,
   addresses: list(z.object({ id: z.string(), label: text, street: text, city: text, region: text, postcode: text, country: text })),
-  // A date Android stored in a form we can't read is dropped, not fatal.
-  dates: list(z.object({ id: z.string(), label: text, date: ContactDate.nullish().catch(null) })),
+  dates: Dates,
   relations: list(z.object({ id: z.string(), label: text, name: text })),
   urlAddresses: list(z.object({ id: z.string(), label: text, url: text })),
   extraNames: list(z.object({ id: z.string(), label: text, name: text })),
 });
 
-export type ContactSummary = z.infer<typeof SummaryRow> & { displayName: string };
+export type ContactSummary = z.infer<typeof SummaryRow> & { displayName: string; dates: DatedEntry[] };
 export type ContactDetail = z.infer<typeof DetailRow> & { displayName: string };
 
 function displayName(c: z.infer<typeof SummaryRow>): string {
@@ -49,13 +54,22 @@ function displayName(c: z.infer<typeof SummaryRow>): string {
 }
 
 /** Reports how many rows couldn't be read, so a missing contact is never silent. */
-export function parseSummaries(rows: readonly unknown[]): { contacts: ContactSummary[]; unreadable: number } {
+export function parseSummaries(rows: readonly unknown[], dates: ReadonlyMap<string, DatedEntry[]> = new Map()): { contacts: ContactSummary[]; unreadable: number } {
   const contacts: ContactSummary[] = [];
   for (const row of rows) {
     const r = SummaryRow.safeParse(row);
-    if (r.success) contacts.push({ ...r.data, displayName: displayName(r.data) });
+    if (r.success) contacts.push({ ...r.data, displayName: displayName(r.data), dates: dates.get(r.data.id) ?? [] });
   }
   return { contacts, unreadable: rows.length - contacts.length };
+}
+
+export function parseDates(rows: readonly unknown[]): Map<string, DatedEntry[]> {
+  const byContact = new Map<string, DatedEntry[]>();
+  for (const row of rows) {
+    const r = DatesRow.safeParse(row);
+    if (r.success && r.data.dates.length > 0) byContact.set(r.data.id, r.data.dates);
+  }
+  return byContact;
 }
 
 const sameFields = (a: { id: string }, b: { id: string }): boolean => JSON.stringify({ ...a, id: '' }) === JSON.stringify({ ...b, id: '' });
