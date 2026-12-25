@@ -20,6 +20,11 @@ Vox Pop's `specs/organizations.md` § 5 (checked 2026-11-14) and the [space sync
   contacts in `app.kinship.*` spaces. Not now. Keeping the Dunbar engine and the OS-contacts bridge
   free of any Spaces imports keeps this open: a "local-only" mode would use both without publishing.
 - **Remote scoring algorithms.** Decision 0001, last section.
+- **Atmospheric groups** (the `opensocial.group` proposal). Read in atproto.com's introduction on 2026-12-25, not in the
+  spec itself: a group is a DID with spaces under it, one of them holding the members and roles. Joining takes a record from
+  both sides, and an app adds its own space under the same DID. Grain uses an early revision. It could later be a source for a
+  label's people, or a place to share a card with a whole club. A label (decision 0010) stays private and never becomes a group
+  by itself. Look again with live sharing, and read the spec first.
 - **Whether the garden's numbers are right.** Rhythms, resting and growth are guesses. Decision 0010, last section.
 
 ## Open
