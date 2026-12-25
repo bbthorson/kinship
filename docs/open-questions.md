@@ -20,6 +20,7 @@ Vox Pop's `specs/organizations.md` § 5 (checked 2026-11-14) and the [space sync
   contacts in `app.kinship.*` spaces. Not now. Keeping the Dunbar engine and the OS-contacts bridge
   free of any Spaces imports keeps this open: a "local-only" mode would use both without publishing.
 - **Remote scoring algorithms.** Decision 0001, last section.
+- **A second axis: what you share with someone.** Proposed in decision 0010, with four things to settle first.
 
 ## Open
 
