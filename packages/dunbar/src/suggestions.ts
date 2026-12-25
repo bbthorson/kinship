@@ -2,6 +2,7 @@ import { z } from 'zod';
 import type { VitalityAlgorithm } from './algorithm';
 import { cadenceAlgorithm } from './algorithms/cadence';
 import { halfLifeAlgorithm } from './algorithms/half-life';
+import { type Grounds, isBackFromBreak, isOnBreak } from './ground';
 import type { InteractionTypes } from './interactions';
 import type { DunbarEvent, InteractionKind, Ring } from './model';
 import type { Relationship } from './relationships';
@@ -12,12 +13,12 @@ import { gardenWalk, isEligible } from './rings';
  * Replaceable suggestions: who to get in touch with, why, and how. Like scoring
  * (decision 0001), a suggester is an opinion, so it can be swapped, and it never
  * overrules the user: `suggestFrom` drops anyone they've left out of the rings,
- * snoozed or marked evergreen.
+ * snoozed or marked evergreen, or whose main ground is on a break.
  */
 export interface Suggestion {
   contactId: string;
-  /** `quiet` is worded by the app from when you last talked. `text` is shown as it is. */
-  reason: { type: 'quiet' } | { type: 'text'; text: string };
+  /** `quiet` and `back` (a ground's break has just ended) are worded by the app. `text` is shown as it is. */
+  reason: { type: 'quiet' } | { type: 'back'; ground: string } | { type: 'text'; text: string };
   /** Interaction types to offer, best first. */
   ways: readonly InteractionKind[];
 }
@@ -26,6 +27,7 @@ export interface SuggestionInput {
   relationships: Map<string, Relationship>;
   events: readonly DunbarEvent[];
   interactions: InteractionTypes;
+  grounds?: Grounds;
   now: number;
 }
 
@@ -42,6 +44,8 @@ const ways = z.array(z.string());
 export const QuietParams = z.object({
   /** Decides who has gone quiet. */
   algorithm: ChoiceSchema.default({ id: cadenceAlgorithm.id }),
+  /** For this long after a ground's break, that's the reason given. */
+  backDays: z.number().positive().default(14),
   /** How to get in touch, by ring. */
   ways: z
     .object({
@@ -63,13 +67,16 @@ export const quietSuggester: Definition<Suggester, QuietParams> = {
   create(p) {
     const algorithm = builtInAlgorithms.pick(p.algorithm).value;
     return {
-      suggest({ relationships, events, interactions, now }) {
-        const { scores } = algorithm.fold(events, { now, interactions });
-        return gardenWalk(relationships, scores, now, { max: Number.POSITIVE_INFINITY }).map(({ relationship: r }) => ({
-          contactId: r.contactId,
-          reason: { type: 'quiet' },
-          ways: r.ring === 'dormant' ? [] : p.ways[r.ring],
-        }));
+      suggest({ relationships, events, interactions, grounds, now }) {
+        const { scores } = algorithm.fold(events, { now, interactions, ...(grounds ? { grounds } : {}) });
+        return gardenWalk(relationships, scores, now, { max: Number.POSITIVE_INFINITY }).map(({ relationship: r }) => {
+          const ground = grounds?.get(r.contactId);
+          return {
+            contactId: r.contactId,
+            reason: ground && isBackFromBreak(ground, now, p.backDays) ? { type: 'back', ground: ground.name } : { type: 'quiet' },
+            ways: r.ring === 'dormant' ? [] : p.ways[r.ring],
+          };
+        });
       },
     };
   },
@@ -83,7 +90,7 @@ export function suggestFrom(suggester: Suggester, input: SuggestionInput): Sugge
   const seen = new Set<string>();
   return suggester.suggest(input).filter(({ contactId }) => {
     const r = input.relationships.get(contactId);
-    if (!r || !isEligible(r, input.now) || seen.has(contactId)) return false;
+    if (!r || !isEligible(r, input.now) || isOnBreak(input.grounds?.get(contactId), input.now) || seen.has(contactId)) return false;
     seen.add(contactId);
     return true;
   });

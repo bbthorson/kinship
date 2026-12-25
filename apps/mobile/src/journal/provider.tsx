@@ -1,5 +1,5 @@
-import { createRecoveryCode, createTidClock, type LinkedAccount, normalizeRecoveryCode, type VaultContact } from '@kinship/core';
-import type { InteractionKind, Ring } from '@kinship/dunbar';
+import { createRecoveryCode, createTidClock, type LinkedAccount, normalizeRecoveryCode, type VaultContact, type VaultGround } from '@kinship/core';
+import { type InteractionKind, isOnBreak, type Ring } from '@kinship/dunbar';
 import * as Crypto from 'expo-crypto';
 import { createContext, type ReactNode, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import type { ContactSummary } from '../contacts/model';
@@ -7,6 +7,8 @@ import { useContacts } from '../contacts/provider';
 import { readBackup, type ReadBackupResult, saveBackup, shareBackup } from './backup-file';
 import { discardJournalDb, KeyLostError, openJournalDb } from './db';
 import { buildJournal, type EventDraft, type Journal, planRing, planSnooze, planTalk } from './journal';
+import { nextFlower } from '../garden/flowers';
+import { fold } from '../contacts/search';
 import { detailsOf, type Reachable, staleDetails } from './match';
 import { type JournalData, JournalStore } from './store';
 
@@ -34,6 +36,14 @@ interface JournalValue {
   setAccount: (contact: Reachable, account: LinkedAccount | undefined) => Promise<void>;
   dismissAccount: (did: string) => Promise<void>;
   setMessageWith: (contact: Reachable, channelId: string) => Promise<void>;
+  /** What this friendship runs on, the main one first. */
+  setGrounds: (contact: Reachable, ids: readonly string[]) => Promise<void>;
+  /** Adds a label to a contact, reusing one with the same name. */
+  addGround: (contact: Reachable, name: string) => Promise<void>;
+  updateGround: (id: string, patch: Partial<Pick<VaultGround, 'name' | 'flower' | 'rhythmDays'>>) => Promise<void>;
+  /** Pauses a label's people until then, or ends the pause. */
+  setBreak: (id: string, until: number | undefined) => Promise<void>;
+  removeGround: (id: string) => Promise<void>;
   notNow: (personId: string) => Promise<void>;
   finishWelcome: () => Promise<void>;
   backUp: (to: 'app' | 'folder') => Promise<boolean>;
@@ -52,6 +62,7 @@ export function useJournal(): JournalValue {
 
 interface Change {
   people?: VaultContact[];
+  grounds?: VaultGround[];
   events?: EventDraft[];
 }
 
@@ -125,14 +136,17 @@ export function JournalProvider({ children }: { children: ReactNode }) {
     (plan: (j: Journal, now: number, saved: Saved) => Change | null): Promise<boolean> =>
       inTurn(async ({ store, saved: before, nextTid }) => {
         const now = Date.now();
-        const planned = plan(buildJournal(before.people, before.events, contactsNow.current ?? NOBODY, now), now, before);
+        const planned = plan(buildJournal(before.people, before.events, contactsNow.current ?? NOBODY, now, before.grounds), now, before);
         if (!planned) return false;
         const people = planned.people ?? [];
         const events = (planned.events ?? []).map((e) => ({ ...e, tid: nextTid(now) }));
-        await store.save(people, events);
+        const grounds = planned.grounds ?? [];
+        await store.save(people, events, grounds);
         const changed = new Map(people.map((p) => [p.id, p]));
         const kept = before.people.filter((p) => !changed.has(p.id));
-        publish({ ...before, people: [...kept, ...people], events: [...before.events, ...events] });
+        const regrown = new Map(grounds.map((g) => [g.id, g]));
+        const allGrounds = [...before.grounds.map((g) => regrown.get(g.id) ?? g), ...grounds.filter((g) => !before.grounds.some((b) => b.id === g.id))];
+        publish({ ...before, people: [...kept, ...people], grounds: allGrounds, events: [...before.events, ...events] });
         return true;
       }),
     [inTurn, publish],
@@ -153,13 +167,17 @@ export function JournalProvider({ children }: { children: ReactNode }) {
       const person: VaultContact = { id: Crypto.randomUUID(), ...detailsOf(contact), createdAt: now, updatedAt: now };
       return { id: person.id, added: [person] };
     };
+    const withDetail = (j: Journal, before: Saved, contact: Reachable, now: number, value: Partial<VaultContact>, cleared: Partial<VaultContact>): VaultContact[] => {
+      const { id, added } = personFor(j, contact, now);
+      // Contacts merged on the phone can each have had one. This replaces them all.
+      const same = [...before.people, ...added].filter((p) => (j.matches.canonical.get(p.id) ?? p.id) === id);
+      return same.map((p) => ({ ...p, ...(p.id === id ? value : cleared), updatedAt: now }));
+    };
     const setDetail = async (contact: Reachable, value: Partial<VaultContact>, cleared: Partial<VaultContact>) => {
-      await change((j, now, before) => {
-        const { id, added } = personFor(j, contact, now);
-        // Contacts merged on the phone can each have had one. This replaces them all.
-        const same = [...before.people, ...added].filter((p) => (j.matches.canonical.get(p.id) ?? p.id) === id);
-        return { people: same.map((p) => ({ ...p, ...(p.id === id ? value : cleared), updatedAt: now })) };
-      });
+      await change((j, now, before) => ({ people: withDetail(j, before, contact, now, value, cleared) }));
+    };
+    const editGround = async (id: string, edit: (g: VaultGround, now: number) => VaultGround) => {
+      await change((_, now, before) => ({ grounds: before.grounds.filter((g) => g.id === id).map((g) => ({ ...edit(g, now), updatedAt: now })) }));
     };
     return {
       logTalk: async (contact: Reachable, kind: InteractionKind) => {
@@ -187,6 +205,33 @@ export function JournalProvider({ children }: { children: ReactNode }) {
           const dismissedAccounts = [...new Set([...before.dismissedAccounts, did])];
           await store.setDismissedAccounts(dismissedAccounts);
           publish({ ...before, dismissedAccounts });
+        }),
+      setGrounds: (contact: Reachable, ids: readonly string[]) => setDetail(contact, { grounds: ids.length > 0 ? [...ids] : undefined }, { grounds: undefined }),
+      addGround: async (contact: Reachable, typed: string) => {
+        const name = typed.trim();
+        await change((j, now, before) => {
+          const existing = before.grounds.find((g) => fold(g.name) === fold(name));
+          const ground = existing ?? { id: Crypto.randomUUID(), name, flower: nextFlower(before.grounds.map((g) => g.flower)), breaks: [], createdAt: now, updatedAt: now };
+          const current = j.people.get(contact.id)?.grounds.map((g) => g.id) ?? [];
+          return {
+            grounds: existing ? [] : [ground],
+            people: withDetail(j, before, contact, now, { grounds: [...new Set([...current, ground.id])] }, { grounds: undefined }),
+          };
+        });
+      },
+      updateGround: (id: string, patch: Partial<Pick<VaultGround, 'name' | 'flower' | 'rhythmDays'>>) => editGround(id, (g) => ({ ...g, ...patch })),
+      setBreak: (id: string, until: number | undefined) =>
+        editGround(id, (g, now) => {
+          // One that's on now is ended or extended. Past ones stay, so their time still doesn't count.
+          const on = g.breaks.find((b) => isOnBreak({ name: g.name, breaks: [b] }, now));
+          const others = g.breaks.filter((b) => b !== on);
+          if (!on && until === undefined) return g;
+          return { ...g, breaks: [...others, { from: on?.from ?? now, until: until ?? now }] };
+        }),
+      removeGround: (id: string) =>
+        inTurn(async ({ store, saved: before }) => {
+          await store.removeGround(id, Date.now());
+          publish({ ...before, grounds: before.grounds.filter((g) => g.id !== id) });
         }),
       notNow: async (personId: string) => {
         await change((_, now) => ({ events: planSnooze(personId, now) }));
@@ -227,7 +272,7 @@ export function JournalProvider({ children }: { children: ReactNode }) {
   }, [change, inTurn, publish]);
 
   const state = useMemo((): State => {
-    if (saved) return { status: 'ready', ...saved, journal: buildJournal(saved.people, saved.events, contacts ?? NOBODY, Date.now()) };
+    if (saved) return { status: 'ready', ...saved, journal: buildJournal(saved.people, saved.events, contacts ?? NOBODY, Date.now(), saved.grounds) };
     return failure ? { status: 'error', ...failure } : { status: 'loading' };
   }, [saved, failure, contacts]);
 

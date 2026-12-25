@@ -25,6 +25,19 @@ describe('suggestFrom', () => {
   });
 });
 
+describe('a break', () => {
+  const events = [inRing('a')];
+  const suggest = (days: number) =>
+    suggestFrom(builtInSuggesters.pick(null).value, { ...input(events, T0 + days * DAY_MS), grounds: new Map([['a', { name: 'Rugby', breaks: [{ from: T0 + 9 * DAY_MS, until: T0 + 60 * DAY_MS }] }]]) }).map((s) => s.reason);
+
+  it('silences suggestions, then is the reason for one', () => {
+    expect(suggest(8)).toEqual([{ type: 'quiet' }]);
+    expect(suggest(30)).toEqual([]);
+    expect(suggest(61)).toEqual([{ type: 'back', ground: 'Rugby' }]);
+    expect(suggest(80)).toEqual([{ type: 'quiet' }]);
+  });
+});
+
 describe('interaction types', () => {
   const now = T0 + 8 * DAY_MS;
   const talked = (kind: string) => [inRing('a'), DunbarEventSchema.parse(ev({ type: 'interaction', kind, at: T0 + 7 * DAY_MS }, 'a'))];

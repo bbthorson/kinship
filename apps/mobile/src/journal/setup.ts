@@ -1,4 +1,4 @@
-import { builtInInteractions, builtInSuggesters, cadenceAlgorithm, type Choice, type InteractionKind, quietSuggester, type Ring, RING_CAPS } from '@kinship/dunbar';
+import { builtInAlgorithms, builtInInteractions, builtInSuggesters, cadenceAlgorithm, type Choice, type InteractionKind, quietSuggester, type Ring, RING_CAPS } from '@kinship/dunbar';
 
 /**
  * How Kinship is set up: what you can log, how rings are named, and who gets
@@ -19,12 +19,14 @@ export const CHOOSABLE_RINGS: readonly Ring[] = ['support', 'sympathy', 'affinit
 export const FIRST_RING: Ring = 'support';
 export const FIRST_RING_SIZE = RING_CAPS[FIRST_RING];
 
+/** Who has gone quiet, by how long since you talked, with no score to watch. The garden's seasons use it too. */
+const QUIET: Choice = { id: cadenceAlgorithm.id, params: { intervalDays: { support: 7, sympathy: 30, affinity: 90, clan: 365 } } };
+export const pickedAlgorithm = builtInAlgorithms.pick(QUIET);
+export const algorithm = pickedAlgorithm.value;
+
 const SUGGEST: Choice = {
   id: quietSuggester.id,
-  params: {
-    // How long since you talked, with no score to watch.
-    algorithm: { id: cadenceAlgorithm.id, params: { intervalDays: { support: 7, sympathy: 30, affinity: 90, clan: 365 } } },
-  },
+  params: { algorithm: QUIET },
 };
 export const picked = builtInSuggesters.pick(SUGGEST);
 export const suggester = picked.value;
@@ -32,3 +34,15 @@ export const suggester = picked.value;
 /** At most this many suggestions on home. */
 export const MAX_SUGGESTIONS = 2;
 export const NOT_NOW_DAYS = 7;
+
+/** Offered as the usual gap between talks for a label, in days. */
+export const RHYTHMS: readonly { days: number; label: string }[] = [
+  { days: 7, label: 'Weekly' },
+  { days: 14, label: 'Every 2 weeks' },
+  { days: 30, label: 'Monthly' },
+  { days: 90, label: 'Every few months' },
+  { days: 182, label: 'Twice a year' },
+  { days: 365, label: 'Yearly' },
+];
+/** How long a label can take a break for, in months. */
+export const BREAK_MONTHS: readonly number[] = [1, 3, 6];

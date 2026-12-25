@@ -1,3 +1,4 @@
+import type { Grounds } from './ground';
 import type { InteractionTypes } from './interactions';
 import type { DunbarEvent } from './model';
 import type { Definition } from './replaceable';
@@ -17,6 +18,8 @@ export interface Score {
   score: number;
   /** Whether the garden walk should surface this contact. */
   drifting: boolean;
+  /** Quiet for so long that it looks settled that way. Only ever true of a drifting contact. */
+  resting: boolean;
 }
 
 export interface FoldContext<Snapshot> {
@@ -24,6 +27,8 @@ export interface FoldContext<Snapshot> {
   now: number;
   /** What each kind of interaction means. Defaults to the built-in ones. */
   interactions?: InteractionTypes;
+  /** What each friendship runs on. Algorithms can ignore it. */
+  grounds?: Grounds;
   /** Continue from an earlier fold's snapshot instead of from an empty log. */
   from?: Snapshot;
 }

@@ -54,7 +54,7 @@ describe('gardenWalk', () => {
   });
 
   it('never surfaces an ineligible contact, even if an algorithm says it drifts', () => {
-    const scores = new Map(['inner', 'outer', 'gone', 'ever'].map((id) => [id, { score: 0, drifting: true }]));
+    const scores = new Map(['inner', 'outer', 'gone', 'ever'].map((id) => [id, { score: 0, drifting: true, resting: false }]));
     expect(gardenWalk(rels, scores, now).map((i) => i.relationship.contactId)).toEqual(['inner', 'outer']);
   });
 });

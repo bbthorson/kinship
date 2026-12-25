@@ -43,4 +43,12 @@ describe('cadence', () => {
     ];
     expect(algo.fold(events, { now: T0 + 16 * DAY_MS }).scores.get('c1')!.drifting).toBe(true);
   });
+
+  it('rests only after a much longer silence, and never while evergreen', () => {
+    const events = [ev({ type: 'tier_set', ring: 'support', at: T0 }), ev({ type: 'interaction', kind: 'call', at: T0 })];
+    const at = (days: number, more: typeof events = []) => algo.fold([...events, ...more], { now: T0 + days * DAY_MS }).scores.get('c1');
+    expect(at(27)).toMatchObject({ drifting: true, resting: false });
+    expect(at(29)).toMatchObject({ drifting: true, resting: true });
+    expect(at(900, [ev({ type: 'evergreen_set', evergreen: true, at: T0 })])).toMatchObject({ drifting: false, resting: false });
+  });
 });

@@ -2,6 +2,7 @@ export * from './model';
 export * from './relationships';
 export * from './algorithm';
 export * from './rings';
+export * from './ground';
 export * from './replaceable';
 export * from './interactions';
 export * from './suggestions';

@@ -1,6 +1,6 @@
 # 0010: Closeness, and what you share
 
-Status: proposed (2026-12-25). Nothing here is built.
+Status: accepted and built (2026-12-25), except where it says otherwise.
 
 Today one value, the ring, decides everything: who is suggested, how often, and where they stand. But a teammate
 seen every week and an old friend called twice a year aren't different amounts of the same thing.
@@ -43,19 +43,34 @@ sharing something must always be its own choice.
 
 ## Shape
 
-- The list: `{ id, name, flower, rhythmDays?, pausedUntil? }`, in the user's preferences. Renaming one touches nothing else.
-- `VaultContact.grounds`: ids, main one first. An unknown id is kept and ignored.
-- Algorithms and suggesters receive grounds as input. They're opinions about the log, so they can ignore them.
-- Backups have to include the list. The format has no place for it today.
+| Part | Where |
+|---|---|
+| A label: `{ id, name, flower, rhythmDays?, breaks }`. Renaming one touches nothing else | `packages/core/src/vault-ground.ts` |
+| A person's labels: ids, main one first. An unknown id is kept and ignored | `VaultContact.grounds` |
+| What scoring and suggestions see: each person's main label | `packages/dunbar/src/ground.ts` |
+| Flowers, stages, seasons and where plants stand | `apps/mobile/src/garden` |
 
-## To settle first
+- Only the main label sets the flower, the rhythm and breaks. The others are for you to read.
+- A break keeps its start and end after it's over, so that time never counts as going quiet.
+- A score now also says whether someone is `resting`: quiet for four times their usual gap, in the current algorithm.
+- Backups include labels. A version from before this can restore such a backup, but drops the labels.
+- Deleting a label leaves its id behind, so an older backup doesn't bring it back.
 
-1. **Someone with no ground.** Either a plain flower that means "not said", or a random one that means nothing. A
-   plain one is more honest, but a new garden would all look the same.
-2. **More grounds than flowers.** Five kinds are drawn. Colors could double that. Past about ten they stop being
-   recognizable, so the label always has to be readable too.
-3. **Is family a ground or something more?** One study of 25 students (Roberts and Dunbar, 2011) found family ties
+## The plant
+
+- **Flower:** the main label's. Someone with no label grows a plain wildflower, so labeling them visibly changes
+  something. Ten flowers are offered, each always with its name or its label in words.
+- **Growth:** from the days you've logged a talk on: 1, 5 and 15. Time apart never lowers it. An old friend starts as a
+  sprout, because it's what Kinship has seen, not how long you've known them.
+- **Season:** in bloom, green, or resting, by the scoring algorithm. A sprout never rests.
+- **Mulch:** its clock is stopped, by "Not now" or a break.
+- **In words too:** the garden list says everything the picture does.
+
+## Still open
+
+1. **Is family a ground or something more?** One study of 25 students (Roberts and Dunbar, 2011) found family ties
    less sensitive to a drop in contact than friendships. Read the paper, not only its summary, before giving
-   family a longer default.
-4. **Default rhythms.** The ring intervals (7, 30 and 90 days) are guesses. Try both axes on a handful of real
-   friendships before choosing defaults.
+   family a longer default. Today no label has a default rhythm.
+2. **The numbers.** The ring intervals (7, 30 and 90 days), four times for resting, and 1, 5 and 15 days for growth
+   are all guesses, to be changed after living with them.
+3. **Not in the app yet:** one person's own rhythm and evergreen (both in the log's format), and a birthday on the plant.

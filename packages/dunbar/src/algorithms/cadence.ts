@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import type { AlgorithmDefinition, Score, VitalityAlgorithm } from '../algorithm';
+import { activeTime } from '../ground';
 import { builtInInteractions } from '../interactions';
 import { DAY_MS, sortedByTid } from '../model';
 import { foldRelationships } from '../relationships';
@@ -11,9 +12,10 @@ import { foldRelationships } from '../relationships';
  *
  *   score = 100 · clamp(1 − elapsed / (2 · interval))
  *   drifting when elapsed > interval · driftAfter
+ *   resting when elapsed > interval · restAfter as well
  *
- * `elapsed` excludes snoozed time. The interval is the contact's custom
- * half-life hint, else the ring's. It exists as much to keep the algorithm
+ * `elapsed` excludes snoozes and the ground's breaks. The interval is the
+ * contact's custom half-life hint, else their ground's rhythm, else the ring's. It exists as much to keep the algorithm
  * interface honest as for users who prefer a rhythm to a score.
  */
 
@@ -27,6 +29,7 @@ export const CadenceParams = z.object({
     })
     .prefault({}),
   driftAfter: z.number().positive().default(1),
+  restAfter: z.number().positive().default(4),
   countLightSignals: z.boolean().default(false),
 });
 export type CadenceParams = z.infer<typeof CadenceParams>;
@@ -36,24 +39,24 @@ function create(p: CadenceParams): VitalityAlgorithm<null> {
     id: cadenceAlgorithm.id,
     version: cadenceAlgorithm.version,
     // Cheap enough to refold from scratch, so no incremental snapshot.
-    fold(events, { now, interactions = builtInInteractions }) {
+    fold(events, { now, interactions = builtInInteractions, grounds }) {
       const counted = sortedByTid(events).filter((e) => !(e.type === 'interaction' && !p.countLightSignals && interactions.get(e.kind).light));
       const rels = foldRelationships(counted);
       const scores = new Map<string, Score>();
       for (const r of rels.values()) {
         if (r.ring === 'dormant' || r.evergreen) {
-          scores.set(r.contactId, { score: 100, drifting: false });
+          scores.set(r.contactId, { score: 100, drifting: false, resting: false });
           continue;
         }
-        const interval = (r.customHalfLifeDays ?? p.intervalDays[r.ring]) * DAY_MS;
+        const ground = grounds?.get(r.contactId);
+        const interval = (r.customHalfLifeDays ?? ground?.rhythmDays ?? p.intervalDays[r.ring]) * DAY_MS;
         const since = r.lastInteractionAt ?? r.firstSeenAt;
-        let elapsed = Math.max(0, now - since);
-        // A snooze pauses the clock. It doesn't restart it.
-        if (r.snoozedFrom !== null && r.snoozedUntil !== null) {
-          elapsed = Math.max(0, r.snoozedFrom - since) + Math.max(0, now - Math.max(since, r.snoozedUntil));
-        }
+        // Snoozes and breaks pause the clock. They don't restart it.
+        const snooze = r.snoozedFrom !== null && r.snoozedUntil !== null ? [{ from: r.snoozedFrom, until: r.snoozedUntil }] : [];
+        const elapsed = activeTime(since, now, [...snooze, ...(ground?.breaks ?? [])]);
         const score = 100 * Math.min(1, Math.max(0, 1 - elapsed / (2 * interval)));
-        scores.set(r.contactId, { score, drifting: elapsed > interval * p.driftAfter });
+        const drifting = elapsed > interval * p.driftAfter;
+        scores.set(r.contactId, { score, drifting, resting: drifting && elapsed > interval * p.restAfter });
       }
       return { scores, snapshot: null };
     },
@@ -62,7 +65,7 @@ function create(p: CadenceParams): VitalityAlgorithm<null> {
 
 export const cadenceAlgorithm: AlgorithmDefinition<CadenceParams, null> = {
   id: 'app.kinship.algorithm.cadence',
-  version: 2,
+  version: 3,
   label: 'Cadence',
   description: 'No scores to game: a contact drifts when you have gone longer than their ring expects without talking.',
   params: CadenceParams,

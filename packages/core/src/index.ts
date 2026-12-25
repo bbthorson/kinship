@@ -6,4 +6,5 @@ export * from './space-ref';
 export * from './watch';
 export * from './tid';
 export * from './vault-contact';
+export * from './vault-ground';
 export * from './backup';

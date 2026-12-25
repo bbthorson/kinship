@@ -1,8 +1,8 @@
-import type { LinkedAccount, VaultContact } from '@kinship/core';
-import { checkPromotion, DAY_MS, type DunbarEvent, foldRelationships, type InteractionKind, type Relationship, type Ring, sortedByTid, suggestFrom, type Suggestion } from '@kinship/dunbar';
+import type { LinkedAccount, VaultContact, VaultGround } from '@kinship/core';
+import { checkPromotion, DAY_MS, type DunbarEvent, foldRelationships, type InteractionKind, type Relationship, type Ring, type Score, sortedByTid, suggestFrom, type Suggestion } from '@kinship/dunbar';
 import type { ContactSummary } from '../contacts/model';
 import { groupBy, type Matches, matchPeople } from './match';
-import { interactions, NOT_NOW_DAYS, suggester } from './setup';
+import { algorithm, interactions, NOT_NOW_DAYS, suggester } from './setup';
 
 export type Talk = Extract<DunbarEvent, { type: 'interaction' }>;
 
@@ -11,6 +11,13 @@ export interface Person {
   id: string;
   contact: ContactSummary;
   ring: Ring;
+  /** What the friendship runs on, the main one first. */
+  grounds: VaultGround[];
+  score: Score | undefined;
+  /** When Kinship first heard about them. */
+  since: number;
+  /** Set by "Not now", until it's over. */
+  snoozed: boolean;
   lastTalkedAt: number | undefined;
   next: string | undefined;
   account: LinkedAccount | undefined;
@@ -28,7 +35,7 @@ export interface Journal {
   suggestions: (Pick<Suggestion, 'reason' | 'ways'> & { person: Person })[];
 }
 
-export function buildJournal(people: readonly VaultContact[], stored: readonly DunbarEvent[], contacts: readonly ContactSummary[], now: number): Journal {
+export function buildJournal(people: readonly VaultContact[], stored: readonly DunbarEvent[], contacts: readonly ContactSummary[], now: number, allGrounds: readonly VaultGround[] = []): Journal {
   const matches = matchPeople(people, contacts);
   const events = sortedByTid(stored).map((e) => ({ ...e, contactId: matches.canonical.get(e.contactId) ?? e.contactId }));
   const relationships = foldRelationships(events);
@@ -36,6 +43,11 @@ export function buildJournal(people: readonly VaultContact[], stored: readonly D
   for (const e of events) if (e.type === 'interaction') talks.set(e.contactId, [...(talks.get(e.contactId) ?? []), e]);
 
   const records = groupBy([...people].sort((a, b) => b.updatedAt - a.updatedAt), (p) => [matches.canonical.get(p.id) ?? p.id]);
+
+  const groundById = new Map(allGrounds.map((g) => [g.id, g]));
+  const groundsOf = new Map([...records].map(([id, same]) => [id, (same.find((p) => p.grounds?.some((g) => groundById.has(g)))?.grounds ?? []).flatMap((g) => groundById.get(g) ?? [])]));
+  const mainGrounds = new Map([...groundsOf].flatMap(([id, [main]]) => (main ? [[id, main] as const] : [])));
+  const { scores } = algorithm.fold(events, { now, interactions, grounds: mainGrounds });
 
   const byContact = new Map<string, Person>();
   const byId = new Map<string, Person>();
@@ -47,6 +59,10 @@ export function buildJournal(people: readonly VaultContact[], stored: readonly D
       id,
       contact,
       ring: r?.ring ?? 'dormant',
+      grounds: groundsOf.get(id) ?? [],
+      score: scores.get(id),
+      since: r?.firstSeenAt ?? now,
+      snoozed: r?.snoozedUntil != null && now < r.snoozedUntil,
       lastTalkedAt: r?.lastInteractionAt ?? undefined,
       // Contacts merged on the phone share these. The newest one wins.
       next: records.get(id)?.find((p) => p.next)?.next,
@@ -59,7 +75,7 @@ export function buildJournal(people: readonly VaultContact[], stored: readonly D
   }
 
   const findable = new Map([...relationships].filter(([id]) => byId.has(id)));
-  const suggestions = suggestFrom(suggester, { relationships: findable, events, interactions, now }).flatMap(({ contactId, reason, ways }) => {
+  const suggestions = suggestFrom(suggester, { relationships: findable, events, interactions, grounds: mainGrounds, now }).flatMap(({ contactId, reason, ways }) => {
     const person = byId.get(contactId);
     return person ? [{ person, reason, ways }] : [];
   });

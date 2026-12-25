@@ -1,11 +1,11 @@
 import { DatabaseSync } from 'node:sqlite';
-import type { VaultContact } from '@kinship/core';
+import type { VaultContact, VaultGround } from '@kinship/core';
 import { DAY_MS, type DunbarEvent } from '@kinship/dunbar';
 import { describe, expect, it } from 'vitest';
 import { parseSummaries } from '../contacts/model';
 import { buildJournal, describeWhen, type EventDraft, planRing, planSnooze, planTalk, ringMembers } from './journal';
 import { matchPeople, staleDetails } from './match';
-import { interactions, LOGGABLE, picked } from './setup';
+import { interactions, LOGGABLE, picked, pickedAlgorithm } from './setup';
 import { BackupContentSchema, type Db, JournalStore, toBackupContent } from './store';
 
 const NOW = new Date(2027, 0, 5, 12).getTime(); // a Tuesday
@@ -16,6 +16,7 @@ const contact = (id: string, name: string, number?: string, email?: string) => (
 const contacts = (...rows: ReturnType<typeof contact>[]) => parseSummaries(rows).contacts;
 const uuid = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
 const person = (n: number, name: string, over: Partial<VaultContact> = {}): VaultContact => ({ id: uuid(n), name, phones: [], emails: [], createdAt: n, updatedAt: n, ...over });
+const ground = (n: number, name: string, over: Partial<VaultGround> = {}): VaultGround => ({ id: uuid(n), name, flower: 'poppy', breaks: [], createdAt: n, updatedAt: n, ...over });
 
 let seq = 0;
 const stamp = (drafts: readonly EventDraft[]): DunbarEvent[] => drafts.map((d) => ({ ...d, tid: `3l${String(seq++).padStart(11, '0')}` }));
@@ -74,6 +75,16 @@ describe('journal', () => {
     expect(buildJournal(people, events, [], NOW)).toMatchObject({ suggestions: [], matches: { missing: [{ id: uuid(1) }, { id: uuid(2) }] } });
   });
 
+  it('takes the rhythm from the main label, and ignores one that is gone', () => {
+    const plan = planRing(new Map(), uuid(1), 'support', NOW - 10 * DAY_MS);
+    const events = stamp(plan.ok ? plan.events : []);
+    const suggested = (ids: string[]) =>
+      buildJournal([person(1, 'Nora W', { nativeId: '7', grounds: ids })], events, list, NOW, [ground(1, 'Rugby'), ground(2, 'College', { rhythmDays: 180 })]).suggestions.length;
+    expect(suggested([uuid(1), uuid(2)])).toBe(1);
+    expect(suggested([uuid(2), uuid(1)])).toBe(0);
+    expect(suggested([uuid(9), uuid(2)])).toBe(0);
+  });
+
   it('names everyone in a ring, even people no longer in the contacts', () => {
     const events = stamp([1, 2].map((n) => ({ type: 'tier_set', ring: 'support', contactId: uuid(n), at: NOW })));
     const j = buildJournal(people, events, list.filter((c) => c.id === '7'), NOW);
@@ -100,6 +111,7 @@ describe('journal', () => {
 describe('setup', () => {
   it('names only things that exist', () => {
     expect(picked.problem).toBeUndefined();
+    expect(pickedAlgorithm.problem).toBeUndefined();
     const known = interactions.list().map((t) => t.id);
     expect(LOGGABLE.filter((k) => !known.includes(k))).toEqual([]);
   });
@@ -136,10 +148,27 @@ describe('JournalStore', () => {
     const store = await JournalStore.open(nodeDb());
     await store.save([person(1, 'New', { updatedAt: 9 })], [talk('a'), talk('b')]);
     await store.removeEvent('a');
-    await store.merge({ people: [person(1, 'Old', { updatedAt: 5 }), person(2, 'Jun')], events: [talk('a'), talk('b'), talk('c')], otherEvents: [] });
+    await store.merge({ people: [person(1, 'Old', { updatedAt: 5 }), person(2, 'Jun')], grounds: [], events: [talk('a'), talk('b'), talk('c')], otherEvents: [] });
     const data = await store.load();
     expect(data.people.map((p) => p.name).sort()).toEqual(['Jun', 'New']);
     expect(data.events.map((e) => e.tid)).toEqual(['b', 'c']);
+  });
+
+  it("keeps labels, and doesn't bring a deleted one back from an older backup", async () => {
+    const store = await JournalStore.open(nodeDb());
+    await store.save([], [], [ground(1, 'Rugby'), ground(2, 'Family')]);
+    await store.save([], [], [ground(2, 'My family', { updatedAt: 9 })]);
+    await store.removeGround(uuid(1), 9);
+    await store.merge({ people: [], events: [], otherEvents: [], grounds: [ground(1, 'Rugby'), ground(2, 'Family'), ground(3, 'Work')] });
+    expect((await store.load()).grounds.map((g) => g.name)).toEqual(['My family', 'Work']);
+  });
+
+  it('opens a backup from before labels, and a journal from before them', async () => {
+    expect(BackupContentSchema.parse({ people: [], events: [] }).grounds).toEqual([]);
+    const db = nodeDb();
+    await JournalStore.open(db);
+    await db.exec('DROP TABLE ground; PRAGMA user_version = 1');
+    expect(await (await JournalStore.open(db)).load()).toMatchObject({ grounds: [], unreadable: 0 });
   });
 
   it('counts a damaged row and keeps the rest', async () => {
@@ -152,7 +181,7 @@ describe('JournalStore', () => {
 
   it('keeps what a newer version saved, through a backup too', async () => {
     const newer = [{ ...talk('a'), kind: 'com.example.letter' }, { tid: 'b', type: 'gift', contactId: uuid(1), at: NOW, what: 'Tea' }];
-    const backup = JSON.stringify({ people: [{ ...person(1, 'Nora'), pronouns: 'she' }], events: newer });
+    const backup = JSON.stringify({ people: [{ ...person(1, 'Nora'), pronouns: 'she' }], grounds: [{ ...ground(1, 'Rugby'), season: 'fall' }], events: newer });
     const store = await JournalStore.open(nodeDb());
     await store.merge(BackupContentSchema.parse(JSON.parse(backup)));
     const loaded = await store.load();

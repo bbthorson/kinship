@@ -16,6 +16,7 @@ import { Avatar } from '../ui/avatar';
 import { Button, LinkButton, openUrl } from '../ui/button';
 import { ContactsGate } from '../ui/contacts-gate';
 import { Flower } from '../ui/flower';
+import { GardenScene } from '../ui/garden-scene';
 import { Icon } from '../ui/icon';
 import { Text } from '../ui/text';
 import { useTheme } from '../ui/theme';
@@ -99,7 +100,7 @@ function Hello({ suggestion, onOpen, onNotNow }: { suggestion: Journal['suggesti
         <View style={{ flex: 1, gap: 2 }}>
           <Text style={{ fontSize: 18, fontWeight: '600' }}>Say hello to {contact.displayName}?</Text>
           <Text style={{ color: t.muted, fontSize: 15 }}>
-            {reason.type === 'text' ? reason.text : quiet}
+            {reason.type === 'text' ? reason.text : reason.type === 'back' ? `${reason.ground} is back. ${quiet}` : quiet}
           </Text>
           {person.next ? <Text numberOfLines={2} style={{ color: t.muted, fontSize: 15 }}>Ask about: {person.next}</Text> : null}
         </View>
@@ -148,11 +149,18 @@ function Home({ index, datesSkipped }: ReadyContacts) {
   const { account } = useAccount();
   const hello = journal.status === 'ready' ? journal.journal.suggestions.slice(0, MAX_SUGGESTIONS) : [];
 
+  const planted = useMemo(() => (journal.status === 'ready' ? [...journal.journal.people.values()].filter((p) => p.ring !== 'dormant') : []), [journal]);
+
   const heading = { fontSize: 17, fontWeight: '600' } as const;
   return (
-    <View style={{ flex: 1, paddingTop: insets.top }}>
-      <ScrollView contentContainerStyle={{ paddingHorizontal: 20, paddingTop: 20, paddingBottom: 16, gap: 24 }}>
-        <Text accessibilityRole="header" style={{ fontSize: 30, fontWeight: '700', marginBottom: -8 }}>
+    <View style={{ flex: 1, paddingTop: insets.top, backgroundColor: planted.length > 0 ? t.garden.sky : t.background }}>
+      <ScrollView style={{ backgroundColor: t.background }} contentContainerStyle={{ paddingHorizontal: 20, paddingTop: 20, paddingBottom: 16, gap: 24 }}>
+        {planted.length > 0 ? (
+          <View style={{ marginHorizontal: -20, marginTop: -20 }}>
+            <GardenScene people={planted} hello={hello.map((s) => s.person.id)} onOpen={open} onOpenAll={() => router.push('/garden')} />
+          </View>
+        ) : null}
+        <Text accessibilityRole="header" style={{ fontSize: 30, fontWeight: '700', marginBottom: -8, ...(planted.length > 0 ? { position: 'absolute', top: 20, left: 20, right: 20, pointerEvents: 'none', color: t.garden.name } : {}) }}>
           {new Date().toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' })}
         </Text>
         {featured ? (
@@ -204,7 +212,7 @@ function Home({ index, datesSkipped }: ReadyContacts) {
           </Text>
         ) : null}
       </ScrollView>
-      <View style={{ paddingHorizontal: 20, paddingTop: 12, paddingBottom: insets.bottom + 12 }}>
+      <View style={{ paddingHorizontal: 20, paddingTop: 12, paddingBottom: insets.bottom + 12, backgroundColor: t.background }}>
         <Link href="/everyone" asChild>
           <Pressable accessibilityRole="button" style={{ flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 56, paddingHorizontal: 20, borderRadius: 28, backgroundColor: t.surface }}>
             <Icon name="search" color={t.muted} />

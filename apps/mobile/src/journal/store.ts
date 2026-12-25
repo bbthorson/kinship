@@ -1,4 +1,4 @@
-import { type VaultContact, VaultContactSchema } from '@kinship/core';
+import { type VaultContact, VaultContactSchema, type VaultGround, VaultGroundSchema } from '@kinship/core';
 import { type DunbarEvent, DunbarEventSchema, type StoredEvent, StoredEventSchema } from '@kinship/dunbar';
 import { z } from 'zod';
 
@@ -11,6 +11,8 @@ export interface Db {
 
 export interface JournalData {
   people: VaultContact[];
+  /** What friendships run on (decision 0010). */
+  grounds: VaultGround[];
   events: DunbarEvent[];
   /** Events of a type this version doesn't know. Unused, but kept and backed up. */
   otherEvents: StoredEvent[];
@@ -28,11 +30,12 @@ export function sortEvents(stored: readonly StoredEvent[]): Pick<JournalData, 'e
 
 /** People are loose too, so a field from a newer version survives a round trip. */
 const PersonSchema = z.looseObject(VaultContactSchema.shape);
+const GroundSchema = z.looseObject(VaultGroundSchema.shape);
 /** What's inside a backup file, before it's sealed. */
 export const BackupContentSchema = z
-  .object({ people: z.array(PersonSchema), events: z.array(StoredEventSchema) })
-  .transform(({ people, events }): JournalData => ({ people, ...sortEvents(events) }));
-export const toBackupContent = (data: JournalData): z.input<typeof BackupContentSchema> => ({ people: data.people, events: [...data.events, ...data.otherEvents] });
+  .object({ people: z.array(PersonSchema), grounds: z.array(GroundSchema).default([]), events: z.array(StoredEventSchema) })
+  .transform(({ people, grounds, events }): JournalData => ({ people, grounds, ...sortEvents(events) }));
+export const toBackupContent = (data: JournalData): z.input<typeof BackupContentSchema> => ({ people: data.people, grounds: data.grounds, events: [...data.events, ...data.otherEvents] });
 
 const Json = z.string().transform((s, ctx): unknown => {
   try {
@@ -43,12 +46,14 @@ const Json = z.string().transform((s, ctx): unknown => {
   }
 });
 const PersonRow = z.object({ json: Json.pipe(PersonSchema) });
+const GroundRow = z.object({ json: Json.pipe(GroundSchema) });
 const EventRow = z.object({ json: Json.pipe(StoredEventSchema) });
 
 const MIGRATIONS = [
   `CREATE TABLE person (id TEXT PRIMARY KEY, updated_at INTEGER NOT NULL, json TEXT NOT NULL);
    CREATE TABLE event (tid TEXT PRIMARY KEY, json TEXT);
    CREATE TABLE setting (key TEXT PRIMARY KEY, value TEXT NOT NULL);`,
+  `CREATE TABLE ground (id TEXT PRIMARY KEY, updated_at INTEGER NOT NULL, json TEXT);`,
 ];
 
 type Setting = 'last_backup_at' | 'recovery_code' | 'dismissed_accounts' | 'welcomed';
@@ -95,18 +100,23 @@ export class JournalStore {
 
   async load(): Promise<JournalData & { unreadable: number }> {
     const people = (await this.db.all('SELECT json FROM person')).map((r) => PersonRow.safeParse(r));
+    const grounds = (await this.db.all('SELECT json FROM ground WHERE json IS NOT NULL')).map((r) => GroundRow.safeParse(r));
     const events = (await this.db.all('SELECT json FROM event WHERE json IS NOT NULL ORDER BY tid')).map((r) => EventRow.safeParse(r));
     return {
       people: people.flatMap((r) => (r.success ? [r.data.json] : [])),
+      grounds: grounds.flatMap((r) => (r.success ? [r.data.json] : [])).sort((a, b) => a.createdAt - b.createdAt),
       ...sortEvents(events.flatMap((r) => (r.success ? [r.data.json] : []))),
-      unreadable: [...people, ...events].filter((r) => !r.success).length,
+      unreadable: [...people, ...grounds, ...events].filter((r) => !r.success).length,
     };
   }
 
-  save(people: readonly VaultContact[], events: readonly DunbarEvent[] = []): Promise<void> {
+  save(people: readonly VaultContact[], events: readonly DunbarEvent[] = [], grounds: readonly VaultGround[] = []): Promise<void> {
     return this.write(async () => {
       for (const p of people) {
         await this.db.run('INSERT INTO person (id, updated_at, json) VALUES (?, ?, ?) ON CONFLICT (id) DO UPDATE SET updated_at = excluded.updated_at, json = excluded.json', [p.id, p.updatedAt, JSON.stringify(p)]);
+      }
+      for (const g of grounds) {
+        await this.db.run('INSERT INTO ground (id, updated_at, json) VALUES (?, ?, ?) ON CONFLICT (id) DO UPDATE SET updated_at = excluded.updated_at, json = excluded.json', [g.id, g.updatedAt, JSON.stringify(g)]);
       }
       for (const e of events) await this.db.run('INSERT INTO event (tid, json) VALUES (?, ?)', [e.tid, JSON.stringify(e)]);
     });
@@ -117,6 +127,11 @@ export class JournalStore {
     return this.write(() => this.db.run('UPDATE event SET json = NULL WHERE tid = ?', [tid]));
   }
 
+  /** Like an event, it keeps the id, so an older backup doesn't bring it back. */
+  removeGround(id: string, now: number): Promise<void> {
+    return this.write(() => this.db.run('UPDATE ground SET json = NULL, updated_at = ? WHERE id = ?', [now, id]));
+  }
+
   /** Adds a backup to what's here. The newer version of a person wins, and nothing is deleted. */
   merge(data: JournalData): Promise<void> {
     return this.write(async () => {
@@ -124,6 +139,12 @@ export class JournalStore {
         await this.db.run(
           'INSERT INTO person (id, updated_at, json) VALUES (?, ?, ?) ON CONFLICT (id) DO UPDATE SET updated_at = excluded.updated_at, json = excluded.json WHERE excluded.updated_at > person.updated_at',
           [p.id, p.updatedAt, JSON.stringify(p)],
+        );
+      }
+      for (const g of data.grounds) {
+        await this.db.run(
+          'INSERT INTO ground (id, updated_at, json) VALUES (?, ?, ?) ON CONFLICT (id) DO UPDATE SET updated_at = excluded.updated_at, json = excluded.json WHERE excluded.updated_at > ground.updated_at',
+          [g.id, g.updatedAt, JSON.stringify(g)],
         );
       }
       for (const e of [...data.events, ...data.otherEvents]) await this.db.run('INSERT INTO event (tid, json) VALUES (?, ?) ON CONFLICT (tid) DO NOTHING', [e.tid, JSON.stringify(e)]);

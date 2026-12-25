@@ -24,6 +24,8 @@ export const VaultContactSchema = z.object({
   account: LinkedAccountSchema.optional(),
   /** The messaging app to use for them, by its id. */
   messageWith: z.string().max(100).optional(),
+  /** What this friendship runs on: ids of grounds, the main one first. An id that's gone is ignored. */
+  grounds: z.array(z.string()).optional(),
   createdAt: z.number().int(),
   updatedAt: z.number().int(),
 });

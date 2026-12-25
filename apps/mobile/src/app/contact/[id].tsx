@@ -15,6 +15,7 @@ import { Button, LinkButton } from '../../ui/button';
 import { BlueskyAccount } from '../../ui/bluesky-account';
 import { Header } from '../../ui/header';
 import { Icon } from '../../ui/icon';
+import { WhatYouShare } from '../../ui/what-you-share';
 import { KeepInTouch } from '../../ui/keep-in-touch';
 import { Message } from '../../ui/message';
 import { Text } from '../../ui/text';
@@ -94,6 +95,7 @@ function Details({ contact, datesSkipped }: { contact: ContactDetail; datesSkipp
         </View>
       ) : null}
       <KeepInTouch contact={contact} />
+      <WhatYouShare contact={contact} />
       <BlueskyAccount contact={contact} />
       {datesSkipped ? <Text style={{ color: t.muted, fontSize: 14, marginTop: 10 }}>This contact has a date Kinship can't read.</Text> : null}
       <View style={{ marginTop: 22 }}>
