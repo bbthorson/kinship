@@ -3,12 +3,12 @@
     "name": "Kinship",
     "slug": "kinship",
     "scheme": ["kinship", "audio.voxpop.kinship"],
-    "version": "0.5.0",
+    "version": "0.6.0",
     "platforms": ["android"],
     "userInterfaceStyle": "automatic",
     "android": {
       "package": "app.kinship.mobile",
-      "versionCode": 5,
+      "versionCode": 6,
       "allowBackup": false,
       "blockedPermissions": [
         "android.permission.WRITE_CONTACTS",
