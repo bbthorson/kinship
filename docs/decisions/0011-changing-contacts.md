@@ -52,7 +52,14 @@ everyone's contacts after an update, so `permission.ts` checks them apart.
   the app may list the person again.
 - Someone deleted here leaves their ring, so their place is free. Talks and notes stay in Kinship in case they come back.
 
+## Photos, nicknames, related people and websites (2026-12-26)
+
+- Photos use Android's Photo Picker (or the system document picker on older versions), so no storage permission is
+  needed. Picked images are decoded and scaled down into app cache before saving as a contact photo.
+- Nicknames, related people and websites use the same per-entry diffing, version checks and read-only copy rules as
+  phones, emails, addresses and dates.
+- The new photo and field cases in `ContactStoreTest.kt` should be run on an emulator on the next Android build.
+
 ## Not yet
 
-Photos, nicknames, related people and websites. Those still show on the contact's page and are left as they are.
-Merging duplicates is decision 0012.
+Nothing from the original contact editing list. Merging duplicates is decision 0012.

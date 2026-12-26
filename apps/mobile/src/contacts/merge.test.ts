@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { everyNoteAndJob, findDuplicates, mergeBehind, nameChoices, pairsOf, preview, toPart } from './merge';
+import { everyNoteAndJob, findDuplicates, MAX_MERGE_COPIES, mergeBehind, nameChoices, pairsOf, preview, tooManyCopies, toPart } from './merge';
 import { type ContactDetail, parseDetail, parseSummaries } from './model';
 import { MIME, type StoredContact, type StoredRow, type Values } from './stored';
 
@@ -73,5 +73,12 @@ describe('merging', () => {
     expect(mergeBehind(merges, contact('1', '2', '3'))?.id).toBe('second');
     expect(mergeBehind(merges, contact('1', '2'))?.id).toBe('first');
     expect(mergeBehind(merges, contact('1'))).toBeUndefined();
+  });
+
+  it('enforces the 30-copy merge limit', () => {
+    const withCopies = (n: number) => ({ stored: { nameRawId: null, raws: Array.from({ length: n }, (_, i) => raw(String(i), [])) } });
+    expect(MAX_MERGE_COPIES).toBe(30);
+    expect(tooManyCopies([withCopies(15), withCopies(15)])).toBe(false);
+    expect(tooManyCopies([withCopies(15), withCopies(16)])).toBe(true);
   });
 });

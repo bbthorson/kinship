@@ -2,7 +2,9 @@ import { useRouter } from 'expo-router';
 import { ActivityIndicator, FlatList, Pressable, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { Duplicates } from '../contacts/merge';
+import { useContacts } from '../contacts/provider';
 import { Avatar } from '../ui/avatar';
+import { Button } from '../ui/button';
 import { ContactsGate } from '../ui/contacts-gate';
 import { Header } from '../ui/header';
 import { Message } from '../ui/message';
@@ -34,8 +36,11 @@ function Group({ group }: { group: Duplicates }) {
 
 function List() {
   const t = useTheme();
+  const router = useRouter();
   const insets = useSafeAreaInsets();
+  const { state: contactsState } = useContacts();
   const found = useDuplicates();
+  const canPick = contactsState.status === 'ready' && contactsState.index.length > 1;
   const sure = found?.filter((g) => g.sameName) ?? [];
   const unsure = found?.filter((g) => !g.sameName) ?? [];
   const rows: (Duplicates | string)[] = [...sure, ...(unsure.length > 0 ? ['Different names, so maybe different people', ...unsure] : [])];
@@ -45,7 +50,12 @@ function List() {
       {found === undefined ? (
         <ActivityIndicator style={{ flex: 1 }} color={t.accent} accessibilityLabel="Looking for duplicates" />
       ) : found.length === 0 ? (
-        <Message title="No duplicates" body="Nobody seems to be saved more than once." />
+        <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', paddingBottom: insets.bottom + 24 }}>
+          <Message title="No duplicates" body="Nobody seems to be saved more than once." />
+          {canPick ? (
+            <Button label="Choose two contacts to merge" color={t.accent} background={t.surface} onPress={() => router.push('/merge-pick')} />
+          ) : null}
+        </View>
       ) : (
         <FlatList
           data={rows}
@@ -55,6 +65,9 @@ function List() {
             <View style={{ gap: 6, marginBottom: 8 }}>
               <Text accessibilityRole="header" style={{ fontSize: 30, lineHeight: 36, fontWeight: '700' }}>Duplicates</Text>
               <Text style={{ color: t.muted, lineHeight: 24 }}>These may be the same person. You'll see the result before anything is merged.</Text>
+              {canPick ? (
+                <Button label="Choose two contacts to merge" color={t.accent} background="transparent" style={{ alignSelf: 'flex-start', paddingHorizontal: 0 }} onPress={() => router.push('/merge-pick')} />
+              ) : null}
             </View>
           }
           renderItem={({ item }) => (typeof item === 'string' ? <Text accessibilityRole="header" style={{ fontWeight: '600', marginTop: 14 }}>{item}</Text> : <Group group={item} />)}

@@ -32,7 +32,8 @@ export type StoreAccounts = z.infer<typeof StoreAccounts>;
 export type Edit =
   | { op: 'update'; row: string; values: Values }
   | { op: 'insert'; raw: string; mime: string; values: Values }
-  | { op: 'delete'; row: string };
+  | { op: 'delete'; row: string }
+  | { op: 'set-photo'; raw: string; row?: string | undefined; uri: string; superPrimary?: boolean | undefined };
 
 export const MIME = {
   name: 'vnd.android.cursor.item/name',
@@ -42,6 +43,10 @@ export const MIME = {
   address: 'vnd.android.cursor.item/postal-address_v2',
   date: 'vnd.android.cursor.item/contact_event',
   note: 'vnd.android.cursor.item/note',
+  nickname: 'vnd.android.cursor.item/nickname',
+  relation: 'vnd.android.cursor.item/relation',
+  website: 'vnd.android.cursor.item/website',
+  photo: 'vnd.android.cursor.item/photo',
 } as const;
 
 const APPS: Record<string, string> = {

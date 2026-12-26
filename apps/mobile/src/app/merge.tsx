@@ -3,7 +3,7 @@ import { type ReactNode, useEffect, useMemo, useState } from 'react';
 import { ActivityIndicator, Linking, Pressable, ScrollView, ToastAndroid, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { formatAddress, formatDate, formatLabel } from '../contacts/format';
-import { nameChoices, preview, toPart } from '../contacts/merge';
+import { nameChoices, preview, tooManyCopies, toPart } from '../contacts/merge';
 import type { ContactDetail } from '../contacts/model';
 import { loadDetail } from '../contacts/native';
 import { useContacts } from '../contacts/provider';
@@ -82,7 +82,7 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
   );
 }
 
-function Merge({ all, startTicked }: { all: Candidate[]; startTicked: boolean }) {
+function Merge({ all, startTicked, manual }: { all: Candidate[]; startTicked: boolean; manual: boolean }) {
   const t = useTheme();
   const router = useRouter();
   const insets = useSafeAreaInsets();
@@ -95,6 +95,7 @@ function Merge({ all, startTicked }: { all: Candidate[]; startTicked: boolean })
 
   const chosen = all.filter((c) => ticked.has(c.contact.id));
   const enough = chosen.length > 1;
+  const overLimit = tooManyCopies(chosen);
   const names = nameChoices(chosen);
   const name = names.find((n) => n.nameRow === nameRow) ?? names[0];
   const merged = enough ? preview(chosen.map((c) => c.contact), name?.name ?? chosen[0]?.contact.displayName ?? '') : null;
@@ -142,8 +143,12 @@ function Merge({ all, startTicked }: { all: Candidate[]; startTicked: boolean })
   return (
     <>
       <ScrollView contentContainerStyle={{ paddingHorizontal: 20, paddingBottom: 24, gap: 10 }}>
-        <Text accessibilityRole="header" style={{ fontSize: 30, lineHeight: 36, fontWeight: '700' }}>Same person?</Text>
-        <Text style={{ color: t.muted, lineHeight: 24, marginBottom: 6 }}>Tick the ones that are.</Text>
+        <Text accessibilityRole="header" style={{ fontSize: 30, lineHeight: 36, fontWeight: '700' }}>
+          {manual ? 'Merge these contacts?' : 'Same person?'}
+        </Text>
+        <Text style={{ color: t.muted, lineHeight: 24, marginBottom: 6 }}>
+          {manual ? 'Check everything below. Nothing is deleted, and you can undo it.' : 'Tick the ones that are.'}
+        </Text>
         {all.map(({ contact, stored }) => {
           const on = ticked.has(contact.id);
           const detail = contact.phones.find((p) => p.number)?.number ?? contact.emails.find((e) => e.address)?.address;
@@ -197,10 +202,15 @@ function Merge({ all, startTicked }: { all: Candidate[]; startTicked: boolean })
         ) : null}
       </ScrollView>
       <View style={{ paddingHorizontal: 20, paddingTop: 12, paddingBottom: insets.bottom + 12, gap: 8, borderTopWidth: 1, borderTopColor: t.line }}>
+        {overLimit ? <Text accessibilityLiveRegion="polite" style={{ fontSize: 15, lineHeight: 21 }}>These contacts have too many copies to merge at once.</Text> : null}
         {failed ? <Text accessibilityLiveRegion="polite" style={{ fontSize: 15, lineHeight: 21 }}>{WENT_WRONG[failed]}</Text> : null}
         {failed === 'never' ? <Button label="Open settings" color={t.accent} background={t.surface} onPress={() => void Linking.openSettings()} /> : null}
-        <Button label={enough ? `Merge ${chosen.length} contacts` : 'Merge'} color={t.onAccent} background={t.accent} disabled={!enough || busy || journal.status !== 'ready'} style={{ minHeight: 56 }} onPress={() => void merge()} />
-        <Button label={all.length > 2 ? 'All different people' : 'Different people'} color={t.accent} background="transparent" disabled={busy || journal.status !== 'ready'} onPress={() => void different()} />
+        <Button label={enough ? `Merge ${chosen.length} contacts` : 'Merge'} color={t.onAccent} background={t.accent} disabled={!enough || overLimit || busy || journal.status !== 'ready'} style={{ minHeight: 56 }} onPress={() => void merge()} />
+        {manual ? (
+          <Button label="Cancel" color={t.accent} background="transparent" disabled={busy} onPress={() => router.back()} />
+        ) : (
+          <Button label={all.length > 2 ? 'All different people' : 'Different people'} color={t.accent} background="transparent" disabled={busy || journal.status !== 'ready'} onPress={() => void different()} />
+        )}
       </View>
     </>
   );
@@ -209,7 +219,7 @@ function Merge({ all, startTicked }: { all: Candidate[]; startTicked: boolean })
 export default function MergeScreen() {
   const t = useTheme();
   const insets = useSafeAreaInsets();
-  const { ids, ticked } = useLocalSearchParams<{ ids: string; ticked?: string }>();
+  const { ids, ticked, manual } = useLocalSearchParams<{ ids: string; ticked?: string; manual?: string }>();
   const [all, setAll] = useState<Candidate[] | null>();
 
   useEffect(() => {
@@ -231,7 +241,7 @@ export default function MergeScreen() {
       ) : all === null || all.length < 2 ? (
         <Message title="Couldn't open these contacts" body="They may have changed or been merged already. Go back and try again." />
       ) : (
-        <Merge all={all} startTicked={ticked === '1'} />
+        <Merge all={all} startTicked={ticked === '1'} manual={manual === '1'} />
       )}
     </View>
   );

@@ -1,4 +1,5 @@
 import { emailKey, samePhone } from './duplicates';
+import { webUrl } from './format';
 import type { ContactSummary } from './model';
 import { describeCopy, type Edit, keeperName, MIME, type RawContact, type StoredContact, type StoredRow, type Values } from './stored';
 
@@ -22,10 +23,16 @@ export interface Entry {
   keptBy?: string | undefined;
 }
 
+export type PhotoState =
+  | { kind: 'keep'; uri?: string | undefined }
+  | { kind: 'set'; uri: string }
+  | { kind: 'remove' };
+
 export const NAME_FIELDS = ['prefix', 'first', 'middle', 'last', 'suffix'] as const;
 export type NameField = (typeof NAME_FIELDS)[number];
 
 export interface ContactForm {
+  photo: PhotoState;
   name: Record<NameField, string>;
   work: Record<'company' | 'title', string>;
   note: Record<'note', string>;
@@ -33,8 +40,11 @@ export interface ContactForm {
   emails: Entry[];
   addresses: Entry[];
   dates: Entry[];
+  nicknames: Entry[];
+  relations: Entry[];
+  websites: Entry[];
 }
-export const LISTS = ['phones', 'emails', 'addresses', 'dates'] as const;
+export const LISTS = ['phones', 'emails', 'addresses', 'dates', 'nicknames', 'relations', 'websites'] as const;
 export type ListName = (typeof LISTS)[number];
 
 interface ListSpec {
@@ -97,6 +107,30 @@ const SPECS: Record<ListName, ListSpec> = {
     kinds: [['3', 'Birthday'], ['1', 'Anniversary'], ['2', 'Other']],
     otherKinds: {},
     other: '2',
+  },
+  nicknames: {
+    mime: MIME.nickname,
+    ...byColumn({ value: 'data1' }),
+    same: everyField,
+    kinds: [['1', 'Nickname'], ['3', 'Maiden name'], ['4', 'Short name'], ['5', 'Initials'], ['2', 'Other name']],
+    otherKinds: {},
+    other: '2',
+  },
+  relations: {
+    mime: MIME.relation,
+    ...byColumn({ value: 'data1' }),
+    same: everyField,
+    kinds: [['14', 'Spouse'], ['10', 'Partner'], ['3', 'Child'], ['9', 'Parent'], ['8', 'Mother'], ['5', 'Father'], ['13', 'Sister'], ['2', 'Brother'], ['6', 'Friend'], ['12', 'Relative']],
+    otherKinds: { 1: 'Assistant', 4: 'Domestic partner', 7: 'Manager', 11: 'Referred by' },
+    other: '12',
+  },
+  websites: {
+    mime: MIME.website,
+    ...byColumn({ value: 'data1' }),
+    same: everyField,
+    kinds: [['1', 'Homepage'], ['4', 'Home'], ['5', 'Work'], ['2', 'Blog'], ['3', 'Profile'], ['7', 'Other']],
+    otherKinds: { 6: 'FTP' },
+    other: '7',
   },
 };
 
@@ -165,20 +199,30 @@ function shownRow(stored: StoredContact, mime: string, preferred: string | null 
 const shownName = (s: StoredContact) => shownRow(s, MIME.name, s.nameRawId);
 const shownSingle = (s: StoredContact, mime: string) => shownRow(s, mime, homeCopy(s)?.id);
 
+export function photoInfo(stored: StoredContact): { hasPhoto: boolean; canRemove: boolean; keptBy?: string | undefined } {
+  const rows = rowsOf(stored, MIME.photo);
+  const canRemove = rows.some((r) => r.row.canWrite);
+  const keptBy = !canRemove && rows[0] ? keeperName(rows[0].raw.accountType) : undefined;
+  return { hasPhoto: rows.length > 0, canRemove, ...(keptBy ? { keptBy } : {}) };
+}
+
 export function emptyForm(): ContactForm {
   return {
+    photo: { kind: 'keep' },
     name: { prefix: '', first: '', middle: '', last: '', suffix: '' },
     work: { company: '', title: '' },
     note: { note: '' },
     phones: [], emails: [], addresses: [], dates: [],
+    nicknames: [], relations: [], websites: [],
   };
 }
 
-export function toForm(stored: StoredContact): ContactForm {
+export function toForm(stored: StoredContact, photoUri?: string): ContactForm {
   const read = (row: StoredRow | undefined, spec: { read: (v: Values) => Record<string, string> }) => spec.read(row?.values ?? {});
   const list = (name: ListName) => groups(stored, SPECS[name]).flatMap(toEntry);
   const form = emptyForm();
   return {
+    photo: { kind: 'keep', uri: photoUri },
     name: { ...form.name, ...read(shownName(stored), NAME) },
     work: { ...form.work, ...read(shownSingle(stored, MIME.work), WORK) },
     note: { ...form.note, ...read(shownSingle(stored, MIME.note), NOTE) },
@@ -186,6 +230,9 @@ export function toForm(stored: StoredContact): ContactForm {
     emails: list('emails'),
     addresses: list('addresses'),
     dates: list('dates'),
+    nicknames: list('nicknames'),
+    relations: list('relations'),
+    websites: list('websites'),
   };
 }
 
@@ -267,11 +314,26 @@ export function planEdit(stored: StoredContact, form: ContactForm): Plan {
       }
     }
   }
+  if (form.photo.kind === 'remove') {
+    for (const { raw, row } of rowsOf(stored, MIME.photo)) {
+      if (row.canWrite) change(raw, { op: 'delete', row: row.id });
+      else left.add(keeperName(raw.accountType));
+    }
+  } else if (form.photo.kind === 'set') {
+    const superPrimary = stored.raws.length > 1;
+    const writable = rowsOf(stored, MIME.photo).filter((r) => r.row.canWrite);
+    for (const { raw, row } of writable) {
+      change(raw, { op: 'set-photo', raw: raw.id, row: row.id, uri: form.photo.uri, ...(raw.id === home.id && superPrimary ? { superPrimary: true } : {}) });
+    }
+    if (!writable.some((r) => r.raw.id === home.id)) {
+      change(home, { op: 'set-photo', raw: home.id, uri: form.photo.uri, ...(superPrimary ? { superPrimary: true } : {}) });
+    }
+  }
   return { versions: Object.fromEntries(stored.raws.filter((r) => touched.has(r.id)).map((r) => [r.id, r.version])), edits, leftWith: [...left] };
 }
 
-export function planCreate(form: ContactForm): Extract<Edit, { op: 'insert' }>[] {
-  const out: Extract<Edit, { op: 'insert' }>[] = [];
+export function planCreate(form: ContactForm): Extract<Edit, { op: 'insert' | 'set-photo' }>[] {
+  const out: Extract<Edit, { op: 'insert' | 'set-photo' }>[] = [];
   const add = (mime: string, values: Values) => {
     if (Object.entries(values).some(([k, v]) => k !== 'data2' && k !== 'data3' && v) || mime === MIME.name) out.push({ op: 'insert', raw: '', mime, values });
   };
@@ -280,6 +342,7 @@ export function planCreate(form: ContactForm): Extract<Edit, { op: 'insert' }>[]
   add(MIME.work, WORK.write(form.work));
   for (const list of LISTS) for (const e of form[list]) if (!blank(e)) add(SPECS[list].mime, { ...SPECS[list].write(e.fields), ...writeKind(e.kind, SPECS[list]) });
   add(MIME.note, NOTE.write(form.note));
+  if (form.photo.kind === 'set') out.push({ op: 'set-photo', raw: '', uri: form.photo.uri });
   return out;
 }
 
@@ -288,6 +351,10 @@ export function wasSaved(edits: readonly Edit[], after: StoredContact): boolean 
   const rows = after.raws.flatMap((r) => r.rows);
   const holds = (row: StoredRow, values: Values) => Object.entries(values).every(([k, v]) => !k.startsWith('data') || (row.values[k] || null) === v);
   return edits.every((e) => {
+    if (e.op === 'set-photo') {
+      const scope = e.raw ? after.raws.filter((r) => r.id === e.raw) : after.raws;
+      return scope.some((r) => r.rows.some((row) => row.mime === MIME.photo));
+    }
     if (e.op === 'insert') return rows.some((r) => r.mime === e.mime && holds(r, e.values));
     const row = rows.find((r) => r.id === e.row);
     return e.op === 'delete' ? !row : row !== undefined && holds(row, e.values);
@@ -312,6 +379,10 @@ export function problems(form: ContactForm, before: ContactForm = emptyForm()): 
       if (list === 'phones' && !/\d/.test(at(e.fields, 'value'))) out.set(e.key, "This number doesn't have any digits.");
       if (list === 'emails' && !/^\S+@\S+$/.test(at(e.fields, 'value').trim())) out.set(e.key, 'An email address looks like name@example.com.');
       if (list === 'dates' && !realDay(e.fields)) out.set(e.key, 'Pick a month and a day. The year is optional, and has four digits.');
+      if (list === 'websites') {
+        const url = at(e.fields, 'value').trim();
+        if (/\s/.test(url) || !url.includes('.') || webUrl(url) === null) out.set(e.key, 'A website looks like example.com.');
+      }
     }
   }
   return out;

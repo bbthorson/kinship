@@ -4,6 +4,7 @@ import android.Manifest
 import android.content.ContentProviderOperation
 import android.content.ContentUris
 import android.content.ContentValues
+import android.graphics.Bitmap
 import android.net.Uri
 import android.provider.ContactsContract
 import android.provider.ContactsContract.AggregationExceptions
@@ -26,12 +27,18 @@ import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
+import java.io.ByteArrayOutputStream
+import java.io.File
 
 private const val NAME = CommonDataKinds.StructuredName.CONTENT_ITEM_TYPE
 private const val PHONE = CommonDataKinds.Phone.CONTENT_ITEM_TYPE
 private const val EMAIL = CommonDataKinds.Email.CONTENT_ITEM_TYPE
 private const val POSTAL = CommonDataKinds.StructuredPostal.CONTENT_ITEM_TYPE
 private const val EVENT = CommonDataKinds.Event.CONTENT_ITEM_TYPE
+private const val NICKNAME = CommonDataKinds.Nickname.CONTENT_ITEM_TYPE
+private const val RELATION = CommonDataKinds.Relation.CONTENT_ITEM_TYPE
+private const val WEBSITE = CommonDataKinds.Website.CONTENT_ITEM_TYPE
+private const val PHOTO = CommonDataKinds.Photo.CONTENT_ITEM_TYPE
 
 /** Runs against Android's real contacts database. Use an emulator, never a phone with contacts on it. */
 @RunWith(AndroidJUnit4::class)
@@ -267,4 +274,66 @@ class ContactStoreTest {
   }
 
   @Test fun saysAMissingContactIsMissing() = assertNull(store.read("999999999"))
+
+  @Test fun savesUpdatesAndDeletesNicknamesRelationsAndWebsites() {
+    val raw = raw(null, name("Nora", "Whitfield"))
+    val id = contactOf(raw)
+    val before = store.read(id)!!
+    store.save(
+      id,
+      before.versions(),
+      listOf(
+        Edit.Insert(raw, NICKNAME, mapOf("data1" to "Nor", "data2" to "1")),
+        Edit.Insert(raw, RELATION, mapOf("data1" to "Walt", "data2" to "14")),
+        Edit.Insert(raw, WEBSITE, mapOf("data1" to "https://nora.example", "data2" to "1")),
+      ),
+    )
+    val saved = store.read(id)!!
+    assertEquals("Nor", saved.row(NICKNAME).values["data1"])
+    assertEquals("Walt", saved.row(RELATION).values["data1"])
+    assertEquals("https://nora.example", saved.row(WEBSITE).values["data1"])
+    store.save(
+      id,
+      saved.versions(),
+      listOf(
+        Edit.Update(saved.row(NICKNAME).id, mapOf("data1" to "Nori")),
+        Edit.Delete(saved.row(RELATION).id),
+        Edit.Delete(saved.row(WEBSITE).id),
+      ),
+    )
+    val after = store.read(id)!!
+    assertEquals("Nori", after.row(NICKNAME).values["data1"])
+    assertFalse(after.raws.single().rows.any { it.mime == RELATION || it.mime == WEBSITE })
+  }
+
+  @Test fun setsDeletesAndCreatesContactPhotos() {
+    val bitmap = Bitmap.createBitmap(32, 32, Bitmap.Config.ARGB_8888)
+    val bytes = ByteArrayOutputStream().use { stream ->
+      bitmap.compress(Bitmap.CompressFormat.PNG, 100, stream)
+      stream.toByteArray()
+    }
+    bitmap.recycle()
+    val file = File(context.cacheDir, "test-photo.png").apply { writeBytes(bytes) }
+    try {
+      val stagedUri = store.stagePhoto(Uri.fromFile(file))
+      val raw = raw(null, name("Nora", "Whitfield"))
+      val id = contactOf(raw)
+      val before = store.read(id)!!
+      store.save(id, before.versions(), listOf(Edit.SetPhoto(raw, null, stagedUri)))
+      val withPhoto = store.read(id)!!
+      val photoRow = withPhoto.row(PHOTO)
+      assertTrue(photoRow.values.isEmpty())
+      store.save(id, withPhoto.versions(), listOf(Edit.Delete(photoRow.id)))
+      assertFalse(store.read(id)!!.raws.single().rows.any { it.mime == PHOTO })
+
+      val createdId = ContactJson(store).create(
+        """{"account":null,"rows":[{"op":"insert","raw":"","mime":"$NAME","values":{"data2":"Jun","data3":"Park"}},{"op":"set-photo","raw":"","uri":"$stagedUri"}]}"""
+      )
+      val created = store.read(createdId)!!
+      made += created.raws.map { it.id }
+      assertTrue(created.raws.single().rows.any { it.mime == PHOTO })
+    } finally {
+      file.delete()
+    }
+  }
 }

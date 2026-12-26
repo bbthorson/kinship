@@ -80,8 +80,11 @@ const INPUTS: Record<Exclude<ListName, 'dates'>, { field: string; label: string;
     { field: 'postcode', label: 'Postcode', props: { autoCapitalize: 'characters' } },
     { field: 'country', label: 'Country', props: { autoCapitalize: 'words' } },
   ],
+  nicknames: [{ field: 'value', label: 'Nickname', props: { autoCapitalize: 'words' } }],
+  relations: [{ field: 'value', label: 'Name', props: { autoCapitalize: 'words' } }],
+  websites: [{ field: 'value', label: 'Website', props: { keyboardType: 'url', autoCapitalize: 'none' } }],
 };
-const NOUN: Record<ListName, string> = { phones: 'phone number', emails: 'email address', addresses: 'address', dates: 'date' };
+const NOUN: Record<ListName, string> = { phones: 'phone number', emails: 'email address', addresses: 'address', dates: 'date', nicknames: 'nickname', relations: 'related person', websites: 'website' };
 
 /** One number, email, address or date, with its label and a way to remove it. */
 export function EntryFields({ list, entry, problem, onChange, onRemove }: { list: ListName; entry: Entry; problem?: string | undefined; onChange: (e: Entry) => void; onRemove: () => void }) {

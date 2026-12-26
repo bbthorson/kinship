@@ -35,6 +35,7 @@ function Add({ typed }: { typed: string }) {
       title="Add a contact"
       before={before}
       initial={initial}
+      photo={{ canRemove: false }}
       footnote={home === undefined ? undefined : `Saves to ${describeHome(home)}.`}
       isChanged={(f) => planCreate(f).length > 0}
       save={(f) => createContact(home ?? null, planCreate(f))}

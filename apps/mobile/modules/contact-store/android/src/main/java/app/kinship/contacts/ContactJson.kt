@@ -35,7 +35,7 @@ class ContactJson(private val store: ContactStore) {
   fun create(plan: String): String {
     val json = JSONObject(plan)
     val account = json.optJSONObject("account")?.let { Account(it.getString("name"), it.getString("type")) }
-    return store.create(account, json.getJSONArray("rows").objects().map { Edit.Insert("", it.getString("mime"), values(it)) })
+    return store.create(account, json.getJSONArray("rows").objects().map(::toEdit))
   }
 
   fun join(plan: String): String {
@@ -57,6 +57,12 @@ class ContactJson(private val store: ContactStore) {
     "update" -> Edit.Update(e.getString("row"), values(e))
     "insert" -> Edit.Insert(e.getString("raw"), e.getString("mime"), values(e))
     "delete" -> Edit.Delete(e.getString("row"))
+    "set-photo" -> Edit.SetPhoto(
+      e.getString("raw"),
+      if (e.has("row") && !e.isNull("row")) e.getString("row") else null,
+      e.getString("uri"),
+      e.optBoolean("superPrimary", false)
+    )
     else -> throw IllegalArgumentException("Unknown edit")
   }
 

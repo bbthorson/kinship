@@ -43,6 +43,11 @@ duplicate would otherwise take the other out of their ring.
 On Android 16's contacts database (2026-12-26): joining three contacts changes no entry, the chosen name is shown,
 separating them brings back the same names and entries, and the same merge can be made again.
 
+## Manual merging (2026-12-26)
+
+Any two contacts can be merged from a contact's page ("Merge with another contact") or from the Duplicates screen
+("Choose two contacts to merge"), using the same preview, undo record and 30-copy limit.
+
 ## Not yet
 
-Merging two contacts that Kinship didn't suggest, and contacts with more than 30 copies between them.
+Contacts with more than 30 copies between them.

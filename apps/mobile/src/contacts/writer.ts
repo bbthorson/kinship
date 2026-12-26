@@ -20,6 +20,7 @@ interface NativeStore {
   separate(plan: string): Promise<unknown>;
   accounts(): Promise<unknown>;
   members(): Promise<unknown>;
+  pickPhoto(): Promise<unknown>;
 }
 const native = requireNativeModule<NativeStore>('KinshipContactStore');
 
@@ -41,6 +42,12 @@ export async function whereNewOnesGo(): Promise<StoreAccount | null> {
 }
 
 export const readMembers = async (): Promise<AccountMembers> => AccountMembers.parse(fromJson(await native.members()));
+
+/** Opens Android's photo picker and stages the chosen image in cache, or returns null if canceled. */
+export async function pickContactPhoto(): Promise<string | null> {
+  const uri = await native.pickPhoto();
+  return uri === null || uri === undefined ? null : Id.parse(uri);
+}
 
 type Failed = Extract<SaveResult, { ok: false }>;
 
@@ -66,7 +73,7 @@ async function saving(edits: readonly Edit[], work: () => Promise<unknown>): Pro
 
 export const saveContact = (id: string, plan: Plan): Promise<SaveResult> => saving(plan.edits, () => native.save(id, JSON.stringify(plan)));
 
-export const createContact = (home: StoreAccount | null, rows: Edit[]): Promise<SaveResult> =>
+export const createContact = (home: StoreAccount | null, rows: readonly Extract<Edit, { op: 'insert' | 'set-photo' }>[]): Promise<SaveResult> =>
   saving(rows, () => native.create(JSON.stringify({ account: home?.type && home.name ? { type: home.type, name: home.name } : null, rows })));
 
 /** Deletes a contact from every account, if it's still what was shown. */

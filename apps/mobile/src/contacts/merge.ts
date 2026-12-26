@@ -104,6 +104,11 @@ export function mergeBehind<M extends { parts: readonly MergePart[] }>(merges: r
   return [...merges].reverse().find((m) => m.parts.filter((p) => p.raws.some((r) => here.has(r))).length > 1);
 }
 
+export const MAX_MERGE_COPIES = 30;
+/** Android takes at most 500 pair operations in one batch, which caps a merge at 30 copies. */
+export const tooManyCopies = (from: readonly { stored: StoredContact }[]): boolean =>
+  from.reduce((sum, item) => sum + item.stored.raws.length, 0) > MAX_MERGE_COPIES;
+
 /** What the merged contact will show. */
 export function preview(details: readonly ContactDetail[], name: string): ContactDetail | null {
   const [first] = details;

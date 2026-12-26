@@ -4,7 +4,8 @@ import { KeyboardAvoidingView, Linking, ScrollView, ToastAndroid, View } from 'r
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { alreadyWith, canBeFound, type ContactForm, type Entry, type ListName, newEntry, problems } from '../contacts/form';
 import { useContacts } from '../contacts/provider';
-import type { SaveResult } from '../contacts/writer';
+import { pickContactPhoto, type SaveResult } from '../contacts/writer';
+import { Avatar } from './avatar';
 import { Button } from './button';
 import { EntryFields } from './entry-fields';
 import { TextField } from './field';
@@ -12,12 +13,15 @@ import { Header } from './header';
 import { Text } from './text';
 import { useTheme } from './theme';
 
-const ORDER = ['phones', 'emails', 'dates', 'addresses'] as const satisfies readonly ListName[];
+const ORDER = ['phones', 'emails', 'dates', 'addresses', 'nicknames', 'relations', 'websites'] as const satisfies readonly ListName[];
 const LIST_TEXT: Record<ListName, { first: string; more: string }> = {
   phones: { first: 'Phone', more: 'Add another phone' },
   emails: { first: 'Email', more: 'Add another email' },
   dates: { first: 'Birthday', more: 'Add another date' },
   addresses: { first: 'Address', more: 'Add another address' },
+  nicknames: { first: 'Nickname', more: 'Add another nickname' },
+  relations: { first: 'Related person', more: 'Add another related person' },
+  websites: { first: 'Website', more: 'Add another website' },
 };
 
 const WENT_WRONG: Record<Extract<SaveResult, { ok: false }>['reason'], string> = {
@@ -39,6 +43,8 @@ interface EditorProps {
   before: ContactForm;
   initial: ContactForm;
   self?: string;
+  /** Whether an existing photo can be removed, or which app keeps it. */
+  photo?: { canRemove: boolean; keptBy?: string | undefined };
   /** Said under the form, such as where a new contact is saved. */
   footnote?: string | undefined;
   isChanged: (form: ContactForm) => boolean;
@@ -52,7 +58,7 @@ interface EditorProps {
   startAgain?: () => void;
 }
 
-export function ContactEditor({ title, before, initial, self, footnote, isChanged, leftWith, save, onSaved, remove, startAgain }: EditorProps) {
+export function ContactEditor({ title, before, initial, self, photo, footnote, isChanged, leftWith, save, onSaved, remove, startAgain }: EditorProps) {
   const t = useTheme();
   const router = useRouter();
   const insets = useSafeAreaInsets();
@@ -70,6 +76,8 @@ export function ContactEditor({ title, before, initial, self, footnote, isChange
   const twin = useMemo(() => (contacts ? alreadyWith(form, before, contacts.map((i) => i.contact), self) : undefined), [form, before, contacts, self]);
   const keepers = changed ? (leftWith?.(form) ?? []) : [];
   const nameless = !canBeFound(form);
+  const photoName = [form.name.first, form.name.last].map((s) => s.trim()).filter(Boolean).join(' ') || form.work.company.trim() || '?';
+  const shownPhoto = form.photo.kind === 'set' ? form.photo.uri : form.photo.kind === 'keep' ? form.photo.uri : undefined;
 
   const edit = (patch: Partial<ContactForm>) => {
     setLeaving(false);
@@ -78,6 +86,15 @@ export function ContactEditor({ title, before, initial, self, footnote, isChange
     setForm((f) => ({ ...f, ...patch }));
   };
   const back = useCallback(() => (changed && !busy && !leaving ? setLeaving(true) : busy ? undefined : router.back()), [changed, busy, leaving, router]);
+
+  const choosePhoto = async () => {
+    try {
+      const uri = await pickContactPhoto();
+      if (uri) edit({ photo: { kind: 'set', uri } });
+    } catch {
+      ToastAndroid.show("Couldn't open that photo", ToastAndroid.SHORT);
+    }
+  };
 
   const submit = async () => {
     setTried(true);
@@ -125,6 +142,24 @@ export function ContactEditor({ title, before, initial, self, footnote, isChange
       <KeyboardAvoidingView behavior="padding" style={{ flex: 1 }}>
         <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingHorizontal: 20, paddingBottom: 16, gap: 10 }}>
           <Text accessibilityRole="header" style={{ fontSize: 30, lineHeight: 36, fontWeight: '700', marginBottom: 6 }}>{title}</Text>
+          <Card>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 16 }}>
+              <Avatar name={photoName} uri={shownPhoto} size={72} />
+              <View style={{ flex: 1, flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+                <Button label={shownPhoto ? 'Change photo' : 'Add photo'} color={t.accent} background={t.background} disabled={busy} onPress={() => void choosePhoto()} />
+                {form.photo.kind === 'set' ? (
+                  <Button label="Remove" name="Remove photo" color={t.muted} background="transparent" disabled={busy} onPress={() => edit({ photo: photo?.canRemove ? { kind: 'remove' } : before.photo })} />
+                ) : form.photo.kind === 'keep' && shownPhoto && photo?.canRemove ? (
+                  <Button label="Remove" name="Remove photo" color={t.muted} background="transparent" disabled={busy} onPress={() => edit({ photo: { kind: 'remove' } })} />
+                ) : form.photo.kind === 'remove' ? (
+                  <Button label="Keep old photo" color={t.accent} background="transparent" disabled={busy} onPress={() => edit({ photo: before.photo })} />
+                ) : null}
+              </View>
+            </View>
+            {photo?.keptBy && form.photo.kind === 'keep' ? (
+              <Text style={{ color: t.muted, fontSize: 15, lineHeight: 21 }}>{photo.keptBy} keeps this photo. Choosing a new one shows yours instead.</Text>
+            ) : null}
+          </Card>
           <Card>
             {named('prefix', 'Title, such as Dr.')}
             {named('first', 'First name', true)}

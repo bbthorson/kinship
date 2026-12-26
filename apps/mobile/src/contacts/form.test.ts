@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { alreadyWith, canBeFound, type ContactForm, describeDelete, emptyForm, type Entry, kindLabel, newEntry, planCreate, planEdit, problems, toForm, unreadableDates, wasSaved } from './form';
+import { alreadyWith, canBeFound, type ContactForm, describeDelete, emptyForm, type Entry, kindLabel, newEntry, photoInfo, planCreate, planEdit, problems, toForm, unreadableDates, wasSaved } from './form';
 import type { ContactSummary } from './model';
 import { describeHome, homeForNew, MIME, type RawContact, type StoredContact, type StoredRow, type Values } from './stored';
 
@@ -191,5 +191,112 @@ describe('deleting a contact', () => {
   it('says everywhere they go from, and which apps may still list them', () => {
     const both = stored(raw('1', [nameRow('10', 'Nora', 'Whitfield')], { accountName: 'nora@x.example' }), whatsapp('2', [nameRow('20', 'Nora', 'W', false)]), raw('3', [], { accountType: null, accountName: null }));
     expect(describeDelete(both)).toEqual({ name: 'Nora Whitfield', copies: 'Google (nora@x.example) and this phone', appsWithCopy: ['WhatsApp'] });
+  });
+});
+
+describe('nicknames, related people, and websites', () => {
+  const rich = stored(
+    raw('1', [
+      nameRow('10', 'Nora', 'Whitfield'),
+      row('11', MIME.nickname, { data1: 'Nor', data2: '1', data3: null }),
+      row('12', MIME.relation, { data1: 'Walt', data2: '14', data3: null }),
+      row('13', MIME.website, { data1: 'https://nora.example', data2: '1', data3: null }),
+    ]),
+    whatsapp('2', [
+      row('21', MIME.nickname, { data1: 'Nor', data2: '1', data3: null }, false),
+      row('22', MIME.relation, { data1: 'Walt', data2: '14', data3: null }, false),
+      row('23', MIME.website, { data1: 'https://only-wa.example', data2: '1', data3: null }, false),
+    ]),
+  );
+
+  it('reads, deduplicates preferring writable copies, and marks app-only entries', () => {
+    const form = toForm(rich);
+    expect(form.nicknames.map((e) => [e.key, e.fields['value'], e.keptBy])).toEqual([['11', 'Nor', undefined]]);
+    expect(form.relations.map((e) => [e.key, e.fields['value'], e.keptBy])).toEqual([['12', 'Walt', undefined]]);
+    expect(form.websites.map((e) => [e.key, e.fields['value'], e.keptBy])).toEqual([['13', 'https://nora.example', undefined], ['23', 'https://only-wa.example', 'WhatsApp']]);
+  });
+
+  it('plans minimal updates, custom label fallbacks, inserts, deletes, and leftWith', () => {
+    const plan = edited(rich, (f) => {
+      set(f.nicknames[0], 'value', 'Nori');
+      if (f.nicknames[0]) f.nicknames[0].kind = { type: '0', label: ' ' };
+      if (f.relations[0]) f.relations[0].kind = { type: '0', label: ' ' };
+      f.websites = f.websites.filter((w) => w.key !== '13');
+      f.websites.push({ ...newEntry('websites'), kind: { type: '0', label: ' ' }, fields: { value: 'pots.example' } });
+    });
+    expect(plan.edits).toEqual([
+      { op: 'update', row: '11', values: { data1: 'Nori', data2: '2', data3: null } },
+      { op: 'update', row: '12', values: { data2: '12', data3: null } },
+      { op: 'delete', row: '13' },
+      { op: 'insert', raw: '1', mime: MIME.website, values: { data1: 'pots.example', data2: '7', data3: null } },
+    ]);
+    expect(plan.leftWith).toEqual(['WhatsApp']);
+  });
+
+  it('includes nicknames, relations, websites, and photo in planCreate', () => {
+    const form: ContactForm = {
+      ...emptyForm(),
+      photo: { kind: 'set', uri: 'file:///cache/picked-photos/a.jpg' },
+      nicknames: [{ ...newEntry('nicknames'), fields: { value: 'Junny' } }],
+      relations: [{ ...newEntry('relations'), fields: { value: 'Nora' } }],
+      websites: [{ ...newEntry('websites'), fields: { value: 'jun.example' } }],
+    };
+    form.name.first = 'Jun';
+    expect(planCreate(form)).toEqual([
+      { op: 'insert', raw: '', mime: MIME.name, values: { data2: 'Jun', data3: null, data4: null, data5: null, data6: null } },
+      { op: 'insert', raw: '', mime: MIME.nickname, values: { data1: 'Junny', data2: '1', data3: null } },
+      { op: 'insert', raw: '', mime: MIME.relation, values: { data1: 'Nora', data2: '14', data3: null } },
+      { op: 'insert', raw: '', mime: MIME.website, values: { data1: 'jun.example', data2: '1', data3: null } },
+      { op: 'set-photo', raw: '', uri: 'file:///cache/picked-photos/a.jpg' },
+    ]);
+  });
+
+  it('validates websites when changed', () => {
+    const web = (value: string): ContactForm => ({ ...emptyForm(), websites: [{ ...newEntry('websites'), fields: { value } }] });
+    for (const url of ['example.com', 'https://nora.example/pots']) expect(problems(web(url)).size).toBe(0);
+    for (const url of ['not a site', 'nodot', 'javascript:alert(1)']) expect(problems(web(url)).size).toBe(1);
+  });
+});
+
+describe('contact photos', () => {
+  const uri = 'file:///cache/picked-photos/new.jpg';
+
+  it('reports photoInfo for missing, writable, and read-only photos', () => {
+    expect(photoInfo(stored(raw('1', [nameRow('10', 'Nora', 'W')])))).toEqual({ hasPhoto: false, canRemove: false });
+    expect(photoInfo(stored(raw('1', [row('11', MIME.photo, {})])))).toEqual({ hasPhoto: true, canRemove: true });
+    expect(photoInfo(stored(raw('1', []), whatsapp('2', [row('21', MIME.photo, {}, false)])))).toEqual({ hasPhoto: true, canRemove: false, keptBy: 'WhatsApp' });
+  });
+
+  it('leaves photos untouched on keep, and inserts or updates with superPrimary when multi-raw', () => {
+    const none = stored(raw('1', [nameRow('10', 'Nora', 'W')]));
+    expect(planEdit(none, toForm(none, 'content://old'))).toEqual({ versions: {}, edits: [], leftWith: [] });
+
+    const multiNoWritablePhoto = stored(raw('1', [nameRow('10', 'Nora', 'W')]), whatsapp('2', [row('21', MIME.photo, {}, false)]));
+    expect(edited(multiNoWritablePhoto, (f) => { f.photo = { kind: 'set', uri }; }).edits).toEqual([
+      { op: 'set-photo', raw: '1', uri, superPrimary: true },
+    ]);
+
+    const multiWithWritablePhoto = stored(raw('1', [row('11', MIME.photo, {})]), raw('3', [row('31', MIME.photo, {})], { accountType: null }));
+    expect(edited(multiWithWritablePhoto, (f) => { f.photo = { kind: 'set', uri }; }).edits).toEqual([
+      { op: 'set-photo', raw: '1', row: '11', uri, superPrimary: true },
+      { op: 'set-photo', raw: '3', row: '31', uri },
+    ]);
+  });
+
+  it('removes writable photos and records app copies in leftWith', () => {
+    const both = stored(raw('1', [row('11', MIME.photo, {})]), whatsapp('2', [row('21', MIME.photo, {}, false)]));
+    const plan = edited(both, (f) => { f.photo = { kind: 'remove' }; });
+    expect(plan.edits).toEqual([{ op: 'delete', row: '11' }]);
+    expect(plan.leftWith).toEqual(['WhatsApp']);
+  });
+
+  it('verifies set-photo and photo delete in wasSaved', () => {
+    const withPhoto = stored(raw('1', [row('11', MIME.photo, {})]));
+    const withoutPhoto = stored(raw('1', []));
+    expect(wasSaved([{ op: 'set-photo', raw: '1', uri }], withPhoto)).toBe(true);
+    expect(wasSaved([{ op: 'set-photo', raw: '', uri }], withPhoto)).toBe(true);
+    expect(wasSaved([{ op: 'set-photo', raw: '1', uri }], withoutPhoto)).toBe(false);
+    expect(wasSaved([{ op: 'delete', row: '11' }], withoutPhoto)).toBe(true);
+    expect(wasSaved([{ op: 'delete', row: '11' }], withPhoto)).toBe(false);
   });
 });

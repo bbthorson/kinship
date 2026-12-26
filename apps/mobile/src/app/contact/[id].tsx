@@ -161,7 +161,7 @@ export default function ContactScreen() {
   const insets = useSafeAreaInsets();
   const { id } = useLocalSearchParams<{ id: string }>();
   const router = useRouter();
-  const { revision, reload } = useContacts();
+  const { state: contactsState, revision, reload } = useContacts();
   const [loaded, setLoaded] = useState<Awaited<ReturnType<typeof loadDetail>> | undefined>();
 
   // Shown at once, then replaced by what Android says when the contact is read again.
@@ -211,6 +211,15 @@ export default function ContactScreen() {
           <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingHorizontal: 20, paddingTop: 4, paddingBottom: insets.bottom + 24 }}>
             <Details {...loaded} />
             {loaded.stored ? <MergedFrom stored={loaded.stored} /> : null}
+            {loaded.stored && contactsState.status === 'ready' && contactsState.index.length > 1 ? (
+              <Button
+                label="Merge with another contact"
+                color={t.accent}
+                background="transparent"
+                style={{ alignSelf: 'flex-start', paddingHorizontal: 4, marginTop: 8 }}
+                onPress={() => router.push({ pathname: '/merge-pick', params: { with: id } })}
+              />
+            ) : null}
           </ScrollView>
         </KeyboardAvoidingView>
       )}

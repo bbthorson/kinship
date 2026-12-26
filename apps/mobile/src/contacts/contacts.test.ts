@@ -120,6 +120,9 @@ describe('format', () => {
     expect(formatDate({ year: 1815, month: 12, day: 10 }, 'en-GB')).toBe('10 December 1815');
     expect(formatLabel('faxWork', 'Phone')).toBe('Work fax');
     expect(formatLabel(undefined, 'Phone')).toBe('Phone');
+    expect(['default', 'otherName', 'maidenName', 'shortName', 'domesticpartner', 'referredby', 'ftp'].map((l) => formatLabel(l, 'Other'))).toEqual([
+      'Nickname', 'Other name', 'Maiden name', 'Short name', 'Domestic partner', 'Referred by', 'FTP',
+    ]);
     expect(formatAddress({ id: 'a', label: undefined, street: '1 A St', city: 'Paris', region: undefined, postcode: '75001', country: undefined })).toBe('1 A St\nParis 75001');
     expect([initials('Ada King Lovelace'), initials('Cher'), initials('+44 77')]).toEqual(['AL', 'C', '#']);
   });

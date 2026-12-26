@@ -33,7 +33,22 @@ export function formatAddress(a: ContactDetail['addresses'][number]): string {
 
 export const capitalize = (s: string): string => s.charAt(0).toUpperCase() + s.slice(1);
 
-const LABELS: Record<string, string> = { faxwork: 'Work fax', faxhome: 'Home fax', otherfax: 'Other fax', companymain: 'Company main', workmobile: 'Work mobile', workpager: 'Work pager', ttytdd: 'TTY/TDD' };
+const LABELS: Record<string, string> = {
+  default: 'Nickname',
+  othername: 'Other name',
+  maidenname: 'Maiden name',
+  shortname: 'Short name',
+  domesticpartner: 'Domestic partner',
+  referredby: 'Referred by',
+  ftp: 'FTP',
+  faxwork: 'Work fax',
+  faxhome: 'Home fax',
+  otherfax: 'Other fax',
+  companymain: 'Company main',
+  workmobile: 'Work mobile',
+  workpager: 'Work pager',
+  ttytdd: 'TTY/TDD',
+};
 export function formatLabel(label: string | undefined, fallback: string): string {
   if (!label) return fallback;
   return LABELS[label.toLowerCase()] ?? capitalize(label);

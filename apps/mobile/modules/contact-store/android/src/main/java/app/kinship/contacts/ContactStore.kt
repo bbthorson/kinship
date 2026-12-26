@@ -8,6 +8,9 @@ import android.content.ContentValues
 import android.content.Context
 import android.content.OperationApplicationException
 import android.database.Cursor
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.graphics.ImageDecoder
 import android.net.Uri
 import android.os.Build
 import android.provider.ContactsContract
@@ -16,6 +19,9 @@ import android.provider.ContactsContract.CommonDataKinds
 import android.provider.ContactsContract.Contacts
 import android.provider.ContactsContract.Data
 import android.provider.ContactsContract.RawContacts
+import java.io.ByteArrayOutputStream
+import java.io.File
+import java.util.UUID
 
 /** The contact changed after it was read, or an entry is gone. Nothing was saved. */
 class ChangedMeanwhileException : Exception("The contact changed after it was read")
@@ -43,6 +49,7 @@ sealed interface Edit {
   data class Update(val rowId: String, val values: Map<String, String?>) : Edit
   data class Insert(val rawId: String, val mime: String, val values: Map<String, String?>) : Edit
   data class Delete(val rowId: String) : Edit
+  data class SetPhoto(val rawId: String, val rowId: String?, val uri: String, val superPrimary: Boolean = false) : Edit
 }
 
 /**
@@ -66,13 +73,90 @@ class ContactStore(private val context: Context) {
     val canWrite = accepts(raw.second)
     val rows = query(
       Data.CONTENT_URI,
-      arrayOf(Data._ID, Data.MIMETYPE) + DATA_COLUMNS,
+      arrayOf(Data._ID, Data.MIMETYPE) + DATA_COLUMNS + arrayOf(CommonDataKinds.Photo.PHOTO_FILE_ID, CommonDataKinds.Photo.PHOTO),
       "${Data.RAW_CONTACT_ID} = ? AND ${Data.MIMETYPE} IN (${MIMES.joinToString { "?" }})",
       arrayOf(rawId) + MIMES,
       Data._ID
-    ) { c -> Row(c.getString(0), c.getString(1), canWrite, DATA_COLUMNS.withIndex().associate { (i, name) -> name to c.textOrNull(2 + i) }) }
+    ) { c ->
+      val id = c.getString(0)
+      val mime = c.getString(1)
+      if (mime == CommonDataKinds.Photo.CONTENT_ITEM_TYPE) {
+        val hasPhoto = c.textOrNull(2 + DATA_COLUMNS.size) != null || c.getType(3 + DATA_COLUMNS.size) != Cursor.FIELD_TYPE_NULL
+        if (hasPhoto) Row(id, mime, canWrite, emptyMap()) else null
+      } else {
+        Row(id, mime, canWrite, DATA_COLUMNS.withIndex().associate { (i, name) -> name to c.textOrNull(2 + i) })
+      }
+    }.filterNotNull()
     return RawContact(rawId, raw.first, raw.second, raw.third, canWrite, rows)
   }
+
+  /** Decodes and scales a picked image into app cache so it stays readable after picker permissions expire. */
+  fun stagePhoto(uri: Uri): String {
+    val bytes = decodePhoto(uri)
+    val dir = File(context.cacheDir, PHOTO_CACHE_DIR).apply { mkdirs() }
+    val files = dir.listFiles()?.sortedBy { it.lastModified() }.orEmpty()
+    if (files.size >= MAX_CACHED_PHOTOS) files.take(files.size - MAX_CACHED_PHOTOS + 1).forEach { it.delete() }
+    val out = File(dir, "${UUID.randomUUID()}.jpg")
+    out.writeBytes(bytes)
+    return Uri.fromFile(out).toString()
+  }
+
+  private fun decodePhoto(uri: Uri): ByteArray {
+    val maxDim = maxDisplayPhotoDim()
+    val localFile = when (uri.scheme) {
+      "file" -> {
+        val path = requireNotNull(uri.path) { "Missing photo path" }
+        val file = File(path).canonicalFile
+        require(file.path.startsWith(context.cacheDir.canonicalFile.path + File.separator)) { "Unsupported photo path" }
+        file
+      }
+      "content" -> null
+      else -> throw IllegalArgumentException("Unsupported photo URI")
+    }
+    val bitmap = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+      val source = if (localFile != null) ImageDecoder.createSource(localFile) else ImageDecoder.createSource(resolver, uri)
+      ImageDecoder.decodeBitmap(source) { decoder, info, _ ->
+        decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
+        val longest = maxOf(info.size.width, info.size.height)
+        if (longest > maxDim) {
+          val ratio = maxDim.toFloat() / longest
+          decoder.setTargetSize(maxOf(1, (info.size.width * ratio).toInt()), maxOf(1, (info.size.height * ratio).toInt()))
+        }
+      }
+    } else {
+      val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+      resolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, bounds) }
+      val longest = maxOf(bounds.outWidth, bounds.outHeight)
+      require(longest > 0) { "Unreadable photo" }
+      var sample = 1
+      while (longest / (sample * 2) >= maxDim) sample *= 2
+      val decoded = resolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, BitmapFactory.Options().apply { inSampleSize = sample }) }
+        ?: throw IllegalArgumentException("Unreadable photo")
+      val longestDecoded = maxOf(decoded.width, decoded.height)
+      if (longestDecoded > maxDim) {
+        val ratio = maxDim.toFloat() / longestDecoded
+        val scaled = Bitmap.createScaledBitmap(decoded, maxOf(1, (decoded.width * ratio).toInt()), maxOf(1, (decoded.height * ratio).toInt()), true)
+        if (scaled !== decoded) decoded.recycle()
+        scaled
+      } else decoded
+    }
+    val bytes = try {
+      ByteArrayOutputStream().use { stream ->
+        bitmap.compress(Bitmap.CompressFormat.JPEG, 85, stream)
+        stream.toByteArray()
+      }
+    } finally {
+      bitmap.recycle()
+    }
+    require(bytes.isNotEmpty()) { "Empty photo" }
+    return bytes
+  }
+
+  private fun maxDisplayPhotoDim(): Int = runCatching {
+    query(ContactsContract.DisplayPhoto.CONTENT_MAX_DIMENSIONS_URI, arrayOf(ContactsContract.DisplayPhoto.DISPLAY_MAX_DIM), null, null) { it.getInt(0) }
+      .firstOrNull()
+      ?.takeIf { it > 0 }
+  }.getOrNull()?.coerceIn(256, MAX_PHOTO_DIM) ?: FALLBACK_PHOTO_DIM
 
   /** Returns the id the contact has afterwards: a new name can make Android join or part copies. */
   fun save(contactId: String, versions: Map<String, String>, edits: List<Edit>): String {
@@ -87,6 +171,14 @@ class ContactStore(private val context: Context) {
         is Edit.Insert -> (raws[edit.rawId] ?: throw ChangedMeanwhileException()) to null
         is Edit.Update -> rows[edit.rowId] ?: throw ChangedMeanwhileException()
         is Edit.Delete -> rows[edit.rowId] ?: throw ChangedMeanwhileException()
+        is Edit.SetPhoto -> {
+          val target = raws[edit.rawId] ?: throw ChangedMeanwhileException()
+          val existing = edit.rowId?.let { id ->
+            rows[id]?.takeIf { it.first.id == target.id && it.second.mime == CommonDataKinds.Photo.CONTENT_ITEM_TYPE }?.second
+              ?: throw ChangedMeanwhileException()
+          }
+          target to existing
+        }
       }
       if (!raw.canWrite || row?.canWrite == false) throw NotEditableException()
       require(raw.id in versions) { "An edited copy has no version" }
@@ -95,6 +187,22 @@ class ContactStore(private val context: Context) {
         is Edit.Insert -> insert(edit.mime, edit.values).withValue(Data.RAW_CONTACT_ID, raw.id)
         is Edit.Update -> onRow(ContentProviderOperation.newUpdate(Data.CONTENT_URI), edit.rowId, raw.id).also { op -> checked(edit.values).forEach { (k, v) -> op.withValue(k, v) } }
         is Edit.Delete -> onRow(ContentProviderOperation.newDelete(Data.CONTENT_URI), edit.rowId, raw.id)
+        is Edit.SetPhoto -> {
+          val bytes = decodePhoto(Uri.parse(edit.uri))
+          val op = if (edit.rowId != null) {
+            onRow(ContentProviderOperation.newUpdate(Data.CONTENT_URI), edit.rowId, raw.id)
+              .withValue(CommonDataKinds.Photo.PHOTO, bytes)
+          } else {
+            ContentProviderOperation.newInsert(Data.CONTENT_URI)
+              .withValue(Data.RAW_CONTACT_ID, raw.id)
+              .withValue(Data.MIMETYPE, CommonDataKinds.Photo.CONTENT_ITEM_TYPE)
+              .withValue(CommonDataKinds.Photo.PHOTO, bytes)
+          }
+          if (edit.superPrimary) {
+            op.withValue(Data.IS_SUPER_PRIMARY, 1).withValue(Data.IS_PRIMARY, 1)
+          }
+          op
+        }
       }.build()
     }
     if (touched.isEmpty()) return contactId
@@ -126,12 +234,22 @@ class ContactStore(private val context: Context) {
   }
 
   /** `account` is null to let Android choose. */
-  fun create(account: Account?, rows: List<Edit.Insert>): String {
+  fun create(account: Account?, rows: List<Edit>): String {
     require(rows.isNotEmpty()) { "A contact needs something in it" }
     val ops = ArrayList<ContentProviderOperation>()
     ops += ContentProviderOperation.newInsert(RawContacts.CONTENT_URI)
       .withValue(RawContacts.ACCOUNT_TYPE, account?.type).withValue(RawContacts.ACCOUNT_NAME, account?.name).build()
-    rows.forEach { ops += insert(it.mime, it.values).withValueBackReference(Data.RAW_CONTACT_ID, 0).build() }
+    rows.forEach { edit ->
+      ops += when (edit) {
+        is Edit.Insert -> insert(edit.mime, edit.values).withValueBackReference(Data.RAW_CONTACT_ID, 0).build()
+        is Edit.SetPhoto -> ContentProviderOperation.newInsert(Data.CONTENT_URI)
+          .withValueBackReference(Data.RAW_CONTACT_ID, 0)
+          .withValue(Data.MIMETYPE, CommonDataKinds.Photo.CONTENT_ITEM_TYPE)
+          .withValue(CommonDataKinds.Photo.PHOTO, decodePhoto(Uri.parse(edit.uri)))
+          .build()
+        else -> throw IllegalArgumentException("New contacts only accept inserts")
+      }
+    }
     val rawId = applyAll(ops).first().uri?.lastPathSegment ?: throw IllegalStateException("Android returned no contact")
     return contactOf(rawId) ?: throw IllegalStateException("Android returned no contact")
   }
@@ -259,7 +377,7 @@ class ContactStore(private val context: Context) {
     throw ChangedMeanwhileException()
   }
 
-  private fun <T> query(uri: Uri, columns: Array<String>, where: String, args: Array<String>, order: String? = null, read: (Cursor) -> T): List<T> {
+  private fun <T> query(uri: Uri, columns: Array<String>, where: String?, args: Array<String>?, order: String? = null, read: (Cursor) -> T): List<T> {
     val cursor = resolver.query(uri, columns, where, args, order) ?: throw IllegalStateException("Android returned no contacts")
     return cursor.use { c -> buildList { while (c.moveToNext()) add(read(c)) } }
   }
@@ -269,6 +387,10 @@ class ContactStore(private val context: Context) {
   private companion object {
     /** Every pair is one step, and Android takes at most 500 in a batch. */
     const val MAX_COPIES = 30
+    const val FALLBACK_PHOTO_DIM = 720
+    const val MAX_PHOTO_DIM = 1024
+    const val PHOTO_CACHE_DIR = "picked-photos"
+    const val MAX_CACHED_PHOTOS = 8
     val DATA_COLUMNS = Array(10) { "data${it + 1}" }
     val MIMES = arrayOf(
       CommonDataKinds.StructuredName.CONTENT_ITEM_TYPE,
@@ -277,7 +399,11 @@ class ContactStore(private val context: Context) {
       CommonDataKinds.Email.CONTENT_ITEM_TYPE,
       CommonDataKinds.StructuredPostal.CONTENT_ITEM_TYPE,
       CommonDataKinds.Event.CONTENT_ITEM_TYPE,
-      CommonDataKinds.Note.CONTENT_ITEM_TYPE
+      CommonDataKinds.Note.CONTENT_ITEM_TYPE,
+      CommonDataKinds.Nickname.CONTENT_ITEM_TYPE,
+      CommonDataKinds.Relation.CONTENT_ITEM_TYPE,
+      CommonDataKinds.Website.CONTENT_ITEM_TYPE,
+      CommonDataKinds.Photo.CONTENT_ITEM_TYPE
     )
     val MESSENGERS = setOf("com.whatsapp", "com.whatsapp.w4b", "org.thoughtcrime.securesms", "org.telegram.messenger", "com.viber.voip", "com.google.android.apps.tachyon")
   }
