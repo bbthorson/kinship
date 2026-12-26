@@ -18,6 +18,8 @@ ID keep working, and uninstalling Kinship loses no contacts.
 
 ## Read-only first
 
+Done. Decision 0011 replaced this section on 2026-12-25.
+
 The first version can't change contacts. `app.json` blocks `WRITE_CONTACTS`, so Android itself refuses a
 write even if the code has a bug. Editing arrives by removing that line, as a deliberate change.
 

@@ -1,0 +1,49 @@
+package app.kinship.contacts
+
+import android.accounts.Account
+import org.json.JSONArray
+import org.json.JSONObject
+
+/**
+ * The store with JSON in and out, so what crosses to JavaScript is only text.
+ * What it returns is checked again there (`src/contacts/stored.ts`).
+ */
+class ContactJson(private val store: ContactStore) {
+  fun read(contactId: String): String? = store.read(contactId)?.let { contact ->
+    obj(
+      "nameRawId" to contact.nameRawId,
+      "raws" to contact.raws.map { raw ->
+        obj(
+          "id" to raw.id, "version" to raw.version, "accountType" to raw.accountType, "accountName" to raw.accountName, "canWrite" to raw.canWrite,
+          "rows" to raw.rows.map { obj("id" to it.id, "mime" to it.mime, "canWrite" to it.canWrite, "values" to obj(*it.values.toList().toTypedArray())) }
+        )
+      }
+    ).toString()
+  }
+
+  fun save(contactId: String, plan: String): String {
+    val json = JSONObject(plan)
+    val versions = json.getJSONObject("versions").let { v -> v.keys().asSequence().associateWith { v.getString(it) } }
+    return store.save(contactId, versions, json.getJSONArray("edits").objects().map(::toEdit))
+  }
+
+  fun create(plan: String): String {
+    val json = JSONObject(plan)
+    val account = json.optJSONObject("account")?.let { Account(it.getString("name"), it.getString("type")) }
+    return store.create(account, json.getJSONArray("rows").objects().map { Edit.Insert("", it.getString("mime"), values(it)) })
+  }
+
+  fun accounts(): String = obj("default" to store.defaultAccount()?.let(::toJson), "all" to store.accounts().map(::toJson)).toString()
+
+  private fun toEdit(e: JSONObject): Edit = when (e.getString("op")) {
+    "update" -> Edit.Update(e.getString("row"), values(e))
+    "insert" -> Edit.Insert(e.getString("raw"), e.getString("mime"), values(e))
+    "delete" -> Edit.Delete(e.getString("row"))
+    else -> throw IllegalArgumentException("Unknown edit")
+  }
+
+  private fun values(e: JSONObject): Map<String, String?> = e.getJSONObject("values").let { v -> v.keys().asSequence().associateWith { if (v.isNull(it)) null else v.getString(it) } }
+  private fun toJson(a: StoreAccount) = obj("type" to a.type, "name" to a.name, "label" to a.label, "contacts" to a.contacts)
+  private fun JSONArray.objects(): List<JSONObject> = List(length(), ::getJSONObject)
+  private fun obj(vararg entries: Pair<String, Any?>) = JSONObject().apply { entries.forEach { (k, v) -> put(k, if (v is List<*>) JSONArray(v) else v ?: JSONObject.NULL) } }
+}

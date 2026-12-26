@@ -16,7 +16,7 @@ export function ContactsGate({ children }: { children: (ready: ReadyContacts) =>
   return state.canAsk ? (
     <Message
       title="See your contacts here"
-      body="Kinship works with the contacts already on this phone. It can only read them, so it can't change or delete anything, and it never uploads them."
+      body="Kinship works with the contacts already on this phone. It only changes one when you edit it and tap Save, and it never uploads them."
       action={{ label: 'Allow contacts', onPress: () => void requestPermission() }}
     />
   ) : (

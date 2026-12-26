@@ -212,11 +212,16 @@ function Home({ index, datesSkipped }: ReadyContacts) {
           </Text>
         ) : null}
       </ScrollView>
-      <View style={{ paddingHorizontal: 20, paddingTop: 12, paddingBottom: insets.bottom + 12, backgroundColor: t.background }}>
+      <View style={{ paddingHorizontal: 20, paddingTop: 12, paddingBottom: insets.bottom + 12, backgroundColor: t.background, flexDirection: 'row', gap: 10 }}>
         <Link href="/everyone" asChild>
-          <Pressable accessibilityRole="button" style={{ flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 56, paddingHorizontal: 20, borderRadius: 28, backgroundColor: t.surface }}>
+          <Pressable accessibilityRole="button" style={{ flex: 1, flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 56, paddingHorizontal: 20, borderRadius: 28, backgroundColor: t.surface }}>
             <Icon name="search" color={t.muted} />
             <Text style={{ color: t.muted }}>Search {index.length.toLocaleString()} {index.length === 1 ? 'contact' : 'contacts'}</Text>
+          </Pressable>
+        </Link>
+        <Link href="/add" asChild>
+          <Pressable accessibilityRole="button" accessibilityLabel="Add a contact" style={{ width: 56, minHeight: 56, alignItems: 'center', justifyContent: 'center', borderRadius: 28, backgroundColor: t.surface }}>
+            <Icon name="add" color={t.accent} size={26} />
           </Pressable>
         </Link>
       </View>

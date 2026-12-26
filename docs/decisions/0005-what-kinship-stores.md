@@ -3,7 +3,7 @@
 Status: accepted (2026-12-25).
 
 From step 2 of decision 0004, the app keeps data of its own: rings, logged talks and what to ask next time.
-Contacts stay in Android's database and are still only read.
+Contacts stay in Android's database. Decision 0011 covers changing them.
 
 ## Storage
 

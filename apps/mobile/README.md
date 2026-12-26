@@ -1,10 +1,11 @@
 # Kinship for Android
 
-A contacts app for the contacts already on your phone (decision 0004). Contacts are **read-only**: browse,
-search, call, message, email and map. Kinship adds rings, a log of when you last talked and what to ask next
-time, kept encrypted on the phone with a backup file (decision 0005). It asks for permission to read contacts
-and nothing else about them. Contacts are never uploaded. The app talks to the internet only for the optional
-Bluesky sign-in and account look-ups (decision 0007), including whether a linked person takes messages on Germ.
+A contacts app for the contacts already on your phone (decision 0004). Browse, search, call, message, email and
+map them, and add or edit them (decision 0011). Kinship adds rings, a log of when you last talked and what to
+ask next time, kept encrypted on the phone with a backup file (decision 0005). It asks for permission to read
+and change contacts, and changes one only when it's edited here. Contacts are never uploaded. The app talks to
+the internet only for the optional Bluesky sign-in and account look-ups (decision 0007), including whether a
+linked person takes messages on Germ.
 
 ```bash
 npm run android -w @kinship/mobile   # needs the Android SDK and a phone or emulator
@@ -16,10 +17,13 @@ generated from `app.json`; don't edit it.
 
 To get an installable APK without the Android SDK, build it on Expo's servers (this uploads the code):
 `npx eas-cli build --platform android --profile preview`, from this folder. After any `eas` command, check
-`app.json`: `eas init` lists `WRITE_CONTACTS` as a permission there, which this version must not have.
+that it didn't change `app.json`.
 
-- `src/contacts/`: reading, validating, searching and grouping. Only `native.ts` and `provider.tsx` touch the
-  phone, so the rest is tested without one.
+- `src/contacts/`: reading, validating, searching, grouping and editing. `form.ts` decides what a save writes. Only
+  `native.ts` (reading), `writer.ts` (changing), `permission.ts` and `provider.tsx` touch the phone, so the rest is
+  tested without one.
+- `modules/contact-store/`: the Android code that saves. Its tests need an emulator **without real contacts**:
+  `./gradlew :contact-store:connectedDebugAndroidTest`, from the generated `android/` folder.
 - `src/journal/`: what Kinship itself stores. `journal.ts` (rings, talks, suggestions), `match.ts` (finding
   people again) and `store.ts` (SQL) are tested without a phone; `db.ts`, `backup-file.ts` and `provider.tsx`
   touch it.

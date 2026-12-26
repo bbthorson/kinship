@@ -34,6 +34,8 @@ interface JournalValue {
   setNext: (contact: Reachable, next: string) => Promise<void>;
   /** Links a contact to an account, or unlinks it. */
   setAccount: (contact: Reachable, account: LinkedAccount | undefined) => Promise<void>;
+  /** Keeps up with someone whose contact was just edited here. */
+  contactEdited: (personId: string, contact: Reachable) => Promise<void>;
   dismissAccount: (did: string) => Promise<void>;
   setMessageWith: (contact: Reachable, channelId: string) => Promise<void>;
   /** What this friendship runs on, the main one first. */
@@ -83,7 +85,7 @@ async function readAll(store: JournalStore): Promise<Saved> {
 const newestTid = (data: JournalData) => [...data.events, ...data.otherEvents].reduce((max, e) => (e.tid > max ? e.tid : max), '');
 const clockAfter = (data: JournalData) => createTidClock(Crypto.getRandomBytes(2).reduce((n, b) => n * 256 + b, 0), newestTid(data) || undefined);
 
-/** Kinship's own records: rings, talks and what to ask next. Contacts themselves are only read. */
+/** Kinship's own records: rings, talks and what to ask next. Contacts themselves stay in Android's database. */
 export function JournalProvider({ children }: { children: ReactNode }) {
   const { state: contactsState } = useContacts();
   const index = contactsState.status === 'ready' ? contactsState.index : undefined;
@@ -200,6 +202,12 @@ export function JournalProvider({ children }: { children: ReactNode }) {
       setNext: (contact: Reachable, next: string) => setDetail(contact, { next: next.trim() || undefined }, { next: undefined }),
       setAccount: (contact: Reachable, account: LinkedAccount | undefined) => setDetail(contact, { account }, { account: undefined }),
       setMessageWith: (contact: Reachable, messageWith: string) => setDetail(contact, { messageWith }, { messageWith: undefined }),
+      /** Someone's name and only number can change in one edit, and then nothing else would find them again. */
+      contactEdited: async (personId: string, contact: Reachable) => {
+        await change((j, now, before) => ({
+          people: before.people.filter((p) => (j.matches.canonical.get(p.id) ?? p.id) === personId).map((p) => ({ ...p, ...detailsOf(contact), updatedAt: now })),
+        }));
+      },
       dismissAccount: (did: string) =>
         inTurn(async ({ store, saved: before }) => {
           const dismissedAccounts = [...new Set([...before.dismissedAccounts, did])];

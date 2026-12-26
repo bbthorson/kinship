@@ -1,7 +1,8 @@
-import { addContactsChangeListener, getPermissionsAsync, requestPermissionsAsync } from 'expo-contacts';
+import { addContactsChangeListener } from 'expo-contacts';
 import { createContext, type ReactNode, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { AppState } from 'react-native';
 import { loadSummaries } from './native';
+import { askToRead, canRead } from './permission';
 import { type IndexedContact, indexContacts } from './search';
 
 export interface ReadyContacts {
@@ -39,16 +40,16 @@ export function ContactsProvider({ children }: { children: ReactNode }) {
   const [state, setState] = useState<State>({ status: 'loading' });
   const [revision, setRevision] = useState(0);
   const latest = useRef(0);
+  const canAsk = useRef(true);
 
   const reload = useCallback(async () => {
     const run = ++latest.current;
     let next: State;
     try {
-      const permission = await getPermissionsAsync();
-      if (permission.granted) {
+      if (await canRead()) {
         const { contacts, unreadable, datesSkipped } = await loadSummaries();
         next = { status: 'ready', index: indexContacts(contacts), unreadable, datesSkipped };
-      } else next = { status: 'needs-permission', canAsk: permission.canAskAgain };
+      } else next = { status: 'needs-permission', canAsk: canAsk.current };
     } catch (err) {
       // The error's name only: a message could quote a contact.
       console.warn('could not load contacts', err instanceof Error ? err.name : 'unknown');
@@ -61,7 +62,7 @@ export function ContactsProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const requestPermission = useCallback(async () => {
-    await requestPermissionsAsync();
+    canAsk.current = (await askToRead()) !== 'never';
     await reload();
   }, [reload]);
 

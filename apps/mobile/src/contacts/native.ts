@@ -3,8 +3,7 @@ import { type ContactDetail, type ContactSummary, parseDates, parseDetail, parse
 import { readAround } from './read-around';
 
 /**
- * The only file that touches the phone's contacts. It reads and never writes:
- * app.json removes WRITE_CONTACTS, so Android would refuse a write anyway.
+ * Reads the phone's contacts, and never writes them: `writer.ts` does that.
  *
  * Dates are read apart from everything else because one that Android stored in
  * an unusual format makes the whole request fail.

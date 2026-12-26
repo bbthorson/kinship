@@ -13,4 +13,4 @@ Status: accepted (2026-12-25). The name is undecided, so these screens lead with
 - **The splash stays until contacts and saved data are read**, for at most three seconds.
 - **No promise of notifications.** Suggestions appear on the home screen only.
 
-If reading contacts stops being the only access asked for, the permission screen has to say so.
+The permission screen says that a contact changes only when it's edited here (decision 0011).

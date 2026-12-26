@@ -7,6 +7,7 @@ import type { ReadyContacts } from '../contacts/provider';
 import { search } from '../contacts/search';
 import { type ListRow, toRows, toSections } from '../contacts/sections';
 import { Avatar } from '../ui/avatar';
+import { Button } from '../ui/button';
 import { ContactsGate } from '../ui/contacts-gate';
 import { Icon } from '../ui/icon';
 import { LetterStrip } from '../ui/letter-strip';
@@ -89,14 +90,19 @@ function Everyone({ index, unreadable }: ReadyContacts) {
   );
   const open = useCallback((id: string) => router.push({ pathname: '/contact/[id]', params: { id } }), [router]);
 
+  const add = (typed: string) => router.push({ pathname: '/add', params: typed ? { typed } : {} });
+
   return (
     <KeyboardAvoidingView behavior="padding" style={{ flex: 1, paddingTop: insets.top }}>
-      <View style={{ flexDirection: 'row', alignItems: 'center', paddingLeft: 8, paddingRight: 20, minHeight: 64 }}>
+      <View style={{ flexDirection: 'row', alignItems: 'center', paddingHorizontal: 8, minHeight: 64 }}>
         <Pressable accessibilityRole="button" accessibilityLabel="Back" onPress={() => router.back()} style={{ width: 48, height: 48, alignItems: 'center', justifyContent: 'center' }}>
           <Icon name="back" color={t.text} size={24} />
         </Pressable>
         <Text accessibilityRole="header" style={{ flex: 1, fontSize: 26, fontWeight: '700' }}>Everyone</Text>
         <Text style={{ color: t.muted, fontSize: 15 }}>{(searching ? rows.length : index.length).toLocaleString()}</Text>
+        <Pressable accessibilityRole="button" accessibilityLabel="Add a contact" onPress={() => add('')} style={{ width: 48, height: 48, alignItems: 'center', justifyContent: 'center' }}>
+          <Icon name="add" color={t.text} size={24} />
+        </Pressable>
       </View>
       <View style={{ flex: 1 }}>
         <FlatList
@@ -118,7 +124,10 @@ function Everyone({ index, unreadable }: ReadyContacts) {
           keyboardDismissMode="on-drag"
           initialNumToRender={14}
           ListEmptyComponent={
-            <Text style={{ color: t.muted, padding: 20 }}>{searching ? `No contacts match "${deferred.trim()}".` : 'There are no contacts on this phone yet.'}</Text>
+            <View style={{ padding: 20, gap: 16, alignItems: 'flex-start' }}>
+              <Text style={{ color: t.muted }}>{searching ? `No contacts match "${deferred.trim()}".` : 'There are no contacts on this phone yet.'}</Text>
+              <Button label={searching ? `Add ${deferred.trim()}` : 'Add a contact'} icon="add" color={t.onAccent} background={t.accent} onPress={() => add(deferred.trim())} />
+            </View>
           }
           ListFooterComponent={
             unreadable > 0 && !searching ? (

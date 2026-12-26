@@ -1,6 +1,6 @@
-import { useLocalSearchParams } from 'expo-router';
+import { useLocalSearchParams, useRouter } from 'expo-router';
 import { type ReactNode, useEffect, useState } from 'react';
-import { ActivityIndicator, KeyboardAvoidingView, ScrollView, View } from 'react-native';
+import { ActivityIndicator, KeyboardAvoidingView, Pressable, ScrollView, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { capitalize, formatAddress, formatDate, formatLabel, mailUrl, mainNumber, mapUrl, telUrl, webUrl } from '../../contacts/format';
 import type { ContactDetail } from '../../contacts/model';
@@ -151,6 +151,7 @@ export default function ContactScreen() {
   const t = useTheme();
   const insets = useSafeAreaInsets();
   const { id } = useLocalSearchParams<{ id: string }>();
+  const router = useRouter();
   const { revision } = useContacts();
   const [loaded, setLoaded] = useState<Awaited<ReturnType<typeof loadDetail>> | undefined>();
 
@@ -168,10 +169,16 @@ export default function ContactScreen() {
   return (
     <View style={{ flex: 1, paddingTop: insets.top }}>
       <Header>
+        <View style={{ flex: 1 }} />
         {loaded?.contact.isFavourite ? (
           <View accessible accessibilityLabel="Favorite" style={{ width: 48, height: 48, alignItems: 'center', justifyContent: 'center' }}>
             <Icon name="star" color={t.star} filled />
           </View>
+        ) : null}
+        {loaded ? (
+          <Pressable accessibilityRole="button" accessibilityLabel={`Edit ${loaded.contact.displayName}`} onPress={() => router.push({ pathname: '/edit/[id]', params: { id } })} style={{ width: 48, height: 48, alignItems: 'center', justifyContent: 'center' }}>
+            <Icon name="edit" color={t.text} />
+          </Pressable>
         ) : null}
       </Header>
       {loaded === undefined ? (

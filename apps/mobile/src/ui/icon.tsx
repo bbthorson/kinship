@@ -7,6 +7,9 @@ const PATHS = {
   mail: 'M3 6h18v12H3zM3 7l9 6 9-6',
   search: 'M18 11a7 7 0 1 1-14 0 7 7 0 0 1 14 0zM20 20l-4-4',
   close: 'M6 6l12 12M18 6L6 18',
+  add: 'M12 5v14M5 12h14',
+  edit: 'M4 20h4L19 9l-4-4L4 16zM13.500 6.500l4 4',
+  down: 'M6 9l6 6 6-6',
   star: 'M12 2.500l2.900 6 6.600.9-4.800 4.600 1.200 6.500L12 17.400l-5.900 3.100 1.200-6.500L2.500 9.400l6.600-.9z',
 };
 export type IconName = keyof typeof PATHS;

@@ -10,8 +10,8 @@
       "package": "app.kinship.mobile",
       "versionCode": 6,
       "allowBackup": false,
+      "permissions": ["android.permission.READ_CONTACTS", "android.permission.WRITE_CONTACTS"],
       "blockedPermissions": [
-        "android.permission.WRITE_CONTACTS",
         "android.permission.SYSTEM_ALERT_WINDOW",
         "android.permission.USE_BIOMETRIC",
         "android.permission.USE_FINGERPRINT",
