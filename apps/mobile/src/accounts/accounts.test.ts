@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { parseSummaries } from '../contacts/model';
-import { findFriendsMatches, follows, lookUp, normalizeHandle, type Send, ServiceError } from './api';
+import { findFriendsMatches, follows, lookUp, normalizeHandle, type Send, ServiceError, postUrl, recentPosts } from './api';
 import { pairAccounts } from './pair';
 
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status });
@@ -71,4 +71,29 @@ describe('pairAccounts', () => {
     const p = profile(0, 'Nora Whitfield');
     expect(pairAccounts([{ knownContacts: true, profiles: [p] }, { knownContacts: false, profiles: [p] }], contacts, none).pairs).toHaveLength(1);
   });
+});
+
+describe('recentPosts', () => {
+  const me = 'did:plc:nora';
+  const row = (n: number, over: { did?: string; text?: string; embed?: string; labels?: string[]; authorLabels?: string[] } = {}) => ({
+    post: {
+      uri: `at://${over.did ?? me}/app.bsky.feed.post/p${n}`,
+      author: { did: over.did ?? me, labels: (over.authorLabels ?? []).map((val) => ({ val })) },
+      record: { text: over.text ?? `Post ${n}`, createdAt: `2026-12-${String(n).padStart(2, '0')}T12:00:00.000Z`, ...(over.embed ? { embed: { $type: over.embed } } : {}) },
+      labels: (over.labels ?? []).map((val) => ({ val })),
+    },
+  });
+  const answer = (feed: unknown[]) => recentPosts(me, 2, async () => Response.json({ feed }));
+
+  it('keeps their own newest posts, whatever else is in the feed', async () => {
+    // A pinned post comes first, whatever its age. Reposts carry someone else's account.
+    const posts = await answer([row(1), row(20, { did: 'did:plc:other' }), { odd: true }, row(12), row(15, { labels: ['graphic-media'] }), row(14, { text: '', embed: 'app.bsky.embed.images' })]);
+    expect(posts).toMatchObject([{ text: '', has: 'photo' }, { text: 'Post 12', has: undefined }]);
+  });
+
+  it('respects someone who hides posts from people who are not signed in', async () => {
+    expect(await answer([row(1, { authorLabels: ['!no-unauthenticated'] })])).toBe('private');
+  });
+
+  it('links to the post', () => expect(postUrl(me, `at://${me}/app.bsky.feed.post/abc`)).toBe('https://bsky.app/profile/did:plc:nora/post/abc'));
 });

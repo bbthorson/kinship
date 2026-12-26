@@ -4,6 +4,7 @@ import { Linking, Modal, Pressable, ToastAndroid, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { isFollowing, lookUp } from '../accounts/api';
 import { useAccount } from '../accounts/provider';
+import { useNoteReachedOut } from '../follow-up/provider';
 import type { Reachable } from '../journal/match';
 import { useJournal } from '../journal/provider';
 import { Text } from '../ui/text';
@@ -23,7 +24,14 @@ export function useMessage(): Message {
 
 const isInstalled = async (c: Channel): Promise<boolean> => !c.installedIf || (await Linking.canOpenURL(c.installedIf).catch(() => false));
 
-const open = (url: string) => Linking.openURL(url).catch(() => ToastAndroid.show("Couldn't open that app", ToastAndroid.SHORT));
+const open = (url: string): Promise<boolean> =>
+  Linking.openURL(url).then(
+    () => true,
+    () => {
+      ToastAndroid.show("Couldn't open that app", ToastAndroid.SHORT);
+      return false;
+    },
+  );
 
 /** Adds what account-based channels need. Without a connection they're just not offered. */
 async function withProfile(to: Recipient, account: LinkedAccount): Promise<Recipient> {
@@ -52,6 +60,10 @@ export function MessagingProvider({ children }: { children: ReactNode }) {
   const { state, setMessageWith } = useJournal();
   const { account: mine } = useAccount();
   const [asking, setAsking] = useState<{ contact: Reachable; options: Option[] }>();
+  const note = useNoteReachedOut();
+  const start = useCallback(async (contact: Reachable, url: string) => {
+    if (await open(url)) note(contact.id, 'dm_thread');
+  }, [note]);
   const people = state.status === 'ready' ? state.journal.people : undefined;
   const me = mine.status === 'signed-in' ? mine.did : undefined;
 
@@ -64,23 +76,23 @@ export function MessagingProvider({ children }: { children: ReactNode }) {
       const usual = choose ? undefined : CHANNELS.find((c) => c.id === person?.messageWith);
       if (usual && (await isInstalled(usual))) {
         const url = usual.link(usual.usesAccount && to.account ? await withProfile(to, to.account) : to);
-        if (url) return void open(url);
+        if (url) return void start(contact, url);
       }
 
       const installed = await Promise.all(CHANNELS.map(async (c) => ((await isInstalled(c)) ? [c] : [])));
       const options = optionsFor(installed.flat(), to.account ? await withProfile(to, to.account) : to);
       const [first] = options;
       if (!first) return ToastAndroid.show('No app on this phone can message that number', ToastAndroid.SHORT);
-      if (options.length === 1 && !choose) return void open(first.url);
+      if (options.length === 1 && !choose) return void start(contact, first.url);
       setAsking({ contact, options });
     },
-    [people, me],
+    [people, me, start],
   );
 
   const pick = ({ channel, url }: Option) => {
     if (!asking) return;
     setAsking(undefined);
-    void open(url);
+    void start(asking.contact, url);
     if (people) setMessageWith(asking.contact, channel.id).catch(() => console.warn('could not remember the messaging app'));
   };
 

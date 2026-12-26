@@ -6,6 +6,7 @@ import { useJournal } from '../journal/provider';
 import { Avatar } from './avatar';
 import { Button, LinkButton } from './button';
 import { TextField } from './field';
+import { RecentPosts } from './recent-posts';
 import { Text } from './text';
 import { useTheme } from './theme';
 
@@ -53,6 +54,7 @@ export function BlueskyAccount({ contact }: { contact: Reachable }) {
       {linked ? (
         <>
           <Text selectable>@{linked.handle}</Text>
+          <RecentPosts did={linked.did} name={contact.displayName} />
           <View style={row}>
             <LinkButton label="Open profile" name={`Open ${contact.displayName} on Bluesky`} url={`https://bsky.app/profile/${linked.did}`} color={t.text} background={t.background} />
             <Button

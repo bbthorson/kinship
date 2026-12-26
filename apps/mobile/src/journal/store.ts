@@ -1,6 +1,7 @@
 import { type VaultContact, VaultContactSchema, type VaultGround, VaultGroundSchema } from '@kinship/core';
 import { type DunbarEvent, DunbarEventSchema, type StoredEvent, StoredEventSchema } from '@kinship/dunbar';
 import { z } from 'zod';
+import { type ReachedOut, ReachedOutSchema } from '../follow-up/follow-up';
 
 /** The little of SQLite this needs, so tests can run it on Node's. */
 export interface Db {
@@ -56,7 +57,7 @@ const MIGRATIONS = [
   `CREATE TABLE ground (id TEXT PRIMARY KEY, updated_at INTEGER NOT NULL, json TEXT);`,
 ];
 
-type Setting = 'last_backup_at' | 'recovery_code' | 'dismissed_accounts' | 'welcomed' | 'merges' | 'not_same' | 'hidden_accounts';
+type Setting = 'last_backup_at' | 'recovery_code' | 'dismissed_accounts' | 'welcomed' | 'merges' | 'not_same' | 'hidden_accounts' | 'reached_out' | 'prefs' | 'seen_accounts';
 
 /**
  * A merge made here, kept so it can be taken back. The ids are Android's, so
@@ -67,6 +68,10 @@ const MergeSchema = z.object({
   parts: z.array(z.object({ raws: z.array(z.string()), nameRow: z.string().nullable(), /** Kinship ids. */ people: z.array(z.string()) })),
 });
 export type Merge = z.infer<typeof MergeSchema>;
+
+/** Parts of the app that can be turned off. */
+const PrefsSchema = z.object({ askIfTalked: z.boolean().default(true), showPosts: z.boolean().default(true) });
+export type Prefs = z.infer<typeof PrefsSchema>;
 
 /** Kinship's own records on this phone. The database file itself is encrypted (`db.ts`). */
 export class JournalStore {
@@ -203,6 +208,26 @@ export class JournalStore {
   }
 
   setHiddenAccounts = (keys: readonly string[]): Promise<void> => this.setSetting('hidden_accounts', JSON.stringify(keys));
+
+  async prefs(): Promise<Prefs> {
+    return Json.pipe(PrefsSchema).catch(PrefsSchema.parse({})).parse(await this.setting('prefs'));
+  }
+
+  setPrefs = (prefs: Prefs): Promise<void> => this.setSetting('prefs', JSON.stringify(prefs));
+
+  /** The last call or message started here, until it has been asked about. */
+  async reachedOut(): Promise<ReachedOut | undefined> {
+    return Json.pipe(ReachedOutSchema).optional().catch(undefined).parse(await this.setting('reached_out'));
+  }
+
+  setReachedOut = (reached: ReachedOut | undefined): Promise<void> => this.setSetting('reached_out', JSON.stringify(reached ?? null));
+
+  /** Accounts already looked at on the Bluesky screen, so home mentions only new ones. */
+  async seenAccounts(): Promise<string[]> {
+    return Json.pipe(z.array(z.string())).optional().parse(await this.setting('seen_accounts')) ?? [];
+  }
+
+  setSeenAccounts = (dids: readonly string[]): Promise<void> => this.setSetting('seen_accounts', JSON.stringify(dids));
 
   /** Whether the first-run screens are done with. */
   welcomed = async (): Promise<boolean> => (await this.setting('welcomed')) !== undefined;

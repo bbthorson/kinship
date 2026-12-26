@@ -4,19 +4,19 @@ import { Pressable, ScrollView, ToastAndroid, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useAccount } from '../accounts/provider';
 import { uniqueBy } from '../contacts/duplicates';
-import { capitalize, mainNumber, telUrl } from '../contacts/format';
+import { capitalize, mainNumber } from '../contacts/format';
 import type { ContactSummary } from '../contacts/model';
 import { firstName, headline, milestone, type Occasion, pickFeatured, today, upcoming, when } from '../contacts/occasions';
+import { useCall } from '../follow-up/use-call';
 import { describeWhen, type Journal } from '../journal/journal';
 import { useJournal } from '../journal/provider';
 import { interactions, MAX_SUGGESTIONS, picked } from '../journal/setup';
 import { useMessage } from '../messaging/provider';
 import { Avatar } from '../ui/avatar';
-import { Button, LinkButton, openUrl } from '../ui/button';
-import { accountKey } from '../contacts/sources';
-import type { AccountMembers } from '../contacts/stored';
+import { Button } from '../ui/button';
 import { ContactsGate } from '../ui/contacts-gate';
 import { useDuplicates } from '../ui/use-duplicates';
+import { useNewMatches } from '../accounts/use-new-matches';
 import { Flower } from '../ui/flower';
 import { GardenScene } from '../ui/garden-scene';
 import { Icon } from '../ui/icon';
@@ -31,6 +31,7 @@ function Featured({ occasion, onOpen }: { occasion: Occasion; onOpen: (id: strin
   const t = useTheme();
   const { contact } = occasion;
   const message = useMessage();
+  const call = useCall();
   const number = mainNumber(contact.phones);
   // Several contacts can share a first name, so the card always says who this is in full.
   const who = [firstName(contact) === contact.displayName ? undefined : contact.displayName, milestone(occasion)].filter(Boolean).join(' · ');
@@ -46,7 +47,7 @@ function Featured({ occasion, onOpen }: { occasion: Occasion; onOpen: (id: strin
       </Pressable>
       {number ? (
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10 }}>
-          <LinkButton label="Call" icon="call" name={`Call ${contact.displayName}`} url={telUrl(number)} color={t.onCardStrong} background={t.cardStrong} />
+          <Button label="Call" icon="call" name={`Call ${contact.displayName}`} onPress={() => call(contact, number)} color={t.onCardStrong} background={t.cardStrong} />
           <Button label="Message" icon="message" name={`Message ${contact.displayName}`} onPress={() => void message(contact, number)} color={t.cardStrong} background={t.onCardStrong} />
         </View>
       ) : null}
@@ -91,6 +92,7 @@ function Favorite({ contact, onOpen }: { contact: ContactSummary; onOpen: (id: s
 function Hello({ suggestion, onOpen, onNotNow }: { suggestion: Journal['suggestions'][number]; onOpen: (id: string) => void; onNotNow: (id: string) => void }) {
   const t = useTheme();
   const message = useMessage();
+  const call = useCall();
   const { person, reason, ways } = suggestion;
   const { contact, lastTalkedAt } = person;
   const starts = uniqueBy(ways.flatMap((w) => interactions.get(w).start ?? []), (a, b) => a.via === b.via);
@@ -116,7 +118,7 @@ function Hello({ suggestion, onOpen, onNotNow }: { suggestion: Journal['suggesti
               label={label}
               icon={via}
               name={`${label} ${contact.displayName}`}
-              onPress={() => void (via === 'call' ? openUrl(telUrl(number)) : message(contact, number))}
+              onPress={() => (via === 'call' ? call(contact, number) : void message(contact, number))}
               {...(i === 0 ? { color: t.onAccent, background: t.accent } : { color: t.text, background: t.background })}
             />
           ) : null,
@@ -127,11 +129,6 @@ function Hello({ suggestion, onOpen, onNotNow }: { suggestion: Journal['suggesti
   );
 }
 
-function sourcesStatus(members: AccountMembers, hidden: readonly string[]): string {
-  const off = members.filter((m) => hidden.includes(accountKey(m))).length;
-  return off === 0 ? `Showing contacts from all ${members.length}` : `Showing ${members.length - off} of ${members.length}`;
-}
-
 function backupStatus(state: ReturnType<typeof useJournal>['state']): string {
   if (state.status === 'loading') return '';
   if (state.status === 'error') return "Kinship can't open your rings and notes";
@@ -139,7 +136,7 @@ function backupStatus(state: ReturnType<typeof useJournal>['state']): string {
   return state.people.length > 0 ? 'Your rings and notes are only on this phone' : 'Restore rings and notes from another phone';
 }
 
-function Home({ index, datesSkipped, members }: ShownContacts) {
+function Home({ index, datesSkipped }: ShownContacts) {
   const t = useTheme();
   const router = useRouter();
   const insets = useSafeAreaInsets();
@@ -156,6 +153,7 @@ function Home({ index, datesSkipped, members }: ShownContacts) {
   const { state: journal, notNow } = useJournal();
   const duplicates = useDuplicates();
   const { account } = useAccount();
+  const fresh = useNewMatches();
   const hello = journal.status === 'ready' ? journal.journal.suggestions.slice(0, MAX_SUGGESTIONS) : [];
 
   const planted = useMemo(() => (journal.status === 'ready' ? [...journal.journal.people.values()].filter((p) => p.ring !== 'dormant') : []), [journal]);
@@ -206,7 +204,7 @@ function Home({ index, datesSkipped, members }: ShownContacts) {
         <Link href="/accounts" asChild>
           <Pressable accessibilityRole="button" style={{ minHeight: 56, justifyContent: 'center', borderTopWidth: 1, borderTopColor: t.line, paddingTop: 16, marginBottom: -8 }}>
             <Text style={{ fontWeight: '600' }}>Bluesky</Text>
-            <Text style={{ color: t.muted, fontSize: 15 }}>{account.status === 'signed-in' ? `Signed in as @${account.handle}` : 'Find the accounts of people you know'}</Text>
+            <Text style={{ color: t.muted, fontSize: 15 }}>{fresh > 0 ? (fresh === 1 ? '1 more person you know may be on Bluesky' : `${fresh} more people you know may be on Bluesky`) : account.status === 'signed-in' ? `Signed in as @${account.handle}` : 'Find the accounts of people you know'}</Text>
           </Pressable>
         </Link>
         <Link href="/backup" asChild>
@@ -215,14 +213,12 @@ function Home({ index, datesSkipped, members }: ShownContacts) {
             <Text style={{ color: t.muted, fontSize: 15 }}>{backupStatus(journal)}</Text>
           </Pressable>
         </Link>
-        {members.length > 1 && journal.status === 'ready' ? (
-          <Link href="/sources" asChild>
-            <Pressable accessibilityRole="button" style={{ minHeight: 56, justifyContent: 'center', borderTopWidth: 1, borderTopColor: t.line, paddingTop: 16, marginTop: -8 }}>
-              <Text style={{ fontWeight: '600' }}>Accounts on this phone</Text>
-              <Text style={{ color: t.muted, fontSize: 15 }}>{sourcesStatus(members, journal.hiddenAccounts)}</Text>
-            </Pressable>
-          </Link>
-        ) : null}
+        <Link href="/settings" asChild>
+          <Pressable accessibilityRole="button" style={{ minHeight: 56, justifyContent: 'center', borderTopWidth: 1, borderTopColor: t.line, paddingTop: 16, marginTop: -8 }}>
+            <Text style={{ fontWeight: '600' }}>Settings</Text>
+            <Text style={{ color: t.muted, fontSize: 15 }}>Accounts on this phone, reminders and posts</Text>
+          </Pressable>
+        </Link>
         {duplicates && duplicates.length > 0 ? (
           <Link href="/duplicates" asChild>
             <Pressable accessibilityRole="button" style={{ minHeight: 56, justifyContent: 'center', borderTopWidth: 1, borderTopColor: t.line, paddingTop: 16, marginTop: -8 }}>

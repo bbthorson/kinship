@@ -2,11 +2,14 @@ import { Linking, Pressable, ToastAndroid, type ViewStyle } from 'react-native';
 import { Icon, type IconName } from './icon';
 import { Text } from './text';
 
-export async function openUrl(url: string) {
+/** False if no app could open it. */
+export async function openUrl(url: string): Promise<boolean> {
   try {
     await Linking.openURL(url);
+    return true;
   } catch {
     ToastAndroid.show('No app on this phone can open that', ToastAndroid.SHORT);
+    return false;
   }
 }
 

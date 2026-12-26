@@ -5,13 +5,14 @@ import { createContext, type ReactNode, useCallback, useContext, useEffect, useM
 import { type MergePart, pairsOf } from '../contacts/merge';
 import type { ContactSummary } from '../contacts/model';
 import { useContacts } from '../contacts/provider';
+import type { ReachedOut } from '../follow-up/follow-up';
 import { readBackup, type ReadBackupResult, saveBackup, shareBackup } from './backup-file';
 import { discardJournalDb, KeyLostError, openJournalDb } from './db';
 import { buildJournal, type EventDraft, type Journal, planRing, planSnooze, planTalk } from './journal';
 import { nextFlower } from '../garden/flowers';
 import { fold } from '../contacts/search';
 import { afterMerge, detailsOf, type Reachable, staleDetails } from './match';
-import { type JournalData, JournalStore, type Merge } from './store';
+import { type JournalData, JournalStore, type Merge, type Prefs } from './store';
 
 interface Saved extends JournalData {
   unreadable: number;
@@ -24,6 +25,9 @@ interface Saved extends JournalData {
   notSame: string[];
   /** Accounts whose contacts aren't listed, by `accountKey`. */
   hiddenAccounts: string[];
+  prefs: Prefs;
+  reachedOut: ReachedOut | undefined;
+  seenAccounts: string[];
   /** False only on a first run. */
   welcomed: boolean;
 }
@@ -34,7 +38,8 @@ export type RestoreResult = { ok: true } | Extract<ReadBackupResult, { ok: false
 
 interface JournalValue {
   state: State;
-  logTalk: (contact: Reachable, kind: InteractionKind) => Promise<void>;
+  /** `at` is now unless it's given. */
+  logTalk: (contact: Reachable, kind: InteractionKind, at?: number) => Promise<void>;
   removeTalk: (tid: string) => Promise<void>;
   /** False when the ring is full and nobody was named to move out. */
   setRing: (contact: Reachable, ring: Ring, moveOut?: string) => Promise<boolean>;
@@ -51,6 +56,9 @@ interface JournalValue {
   mergeOver: (id: string, contacts?: readonly (Reachable | null)[]) => Promise<void>;
   setNotSame: (contactIds: readonly string[]) => Promise<void>;
   setAccountHidden: (key: string, hidden: boolean) => Promise<void>;
+  setPrefs: (patch: Partial<Prefs>) => Promise<void>;
+  setReachedOut: (reached: ReachedOut | undefined) => Promise<void>;
+  markAccountsSeen: (dids: readonly string[]) => Promise<void>;
   dismissAccount: (did: string) => Promise<void>;
   setMessageWith: (contact: Reachable, channelId: string) => Promise<void>;
   /** What this friendship runs on, the main one first. */
@@ -94,7 +102,7 @@ async function readAll(store: JournalStore): Promise<Saved> {
   const data = await store.load();
   // Whoever already has something saved, from before this or from a backup, doesn't need a welcome.
   const welcomed = data.people.length > 0 || data.unreadable > 0 || (await store.welcomed());
-  return { ...data, welcomed, lastBackupAt: await store.lastBackupAt(), recoveryCode, dismissedAccounts: await store.dismissedAccounts(), merges: await store.merges(), notSame: await store.notSame(), hiddenAccounts: await store.hiddenAccounts() };
+  return { ...data, welcomed, lastBackupAt: await store.lastBackupAt(), recoveryCode, dismissedAccounts: await store.dismissedAccounts(), merges: await store.merges(), notSame: await store.notSame(), hiddenAccounts: await store.hiddenAccounts(), prefs: await store.prefs(), reachedOut: await store.reachedOut(), seenAccounts: await store.seenAccounts() };
 }
 
 const newestTid = (data: JournalData) => [...data.events, ...data.otherEvents].reduce((max, e) => (e.tid > max ? e.tid : max), '');
@@ -197,10 +205,10 @@ export function JournalProvider({ children }: { children: ReactNode }) {
       await change((_, now, before) => ({ grounds: before.grounds.filter((g) => g.id === id).map((g) => ({ ...edit(g, now), updatedAt: now })) }));
     };
     return {
-      logTalk: async (contact: Reachable, kind: InteractionKind) => {
+      logTalk: async (contact: Reachable, kind: InteractionKind, at?: number) => {
         await change((j, now) => {
           const { id, added } = personFor(j, contact, now);
-          return { people: added, events: planTalk(j.relationships, id, kind, now, now) };
+          return { people: added, events: planTalk(j.relationships, id, kind, at ?? now, now) };
         });
       },
       removeTalk: (tid: string) =>
@@ -262,6 +270,24 @@ export function JournalProvider({ children }: { children: ReactNode }) {
           const hiddenAccounts = hidden ? [...others, key] : others;
           await store.setHiddenAccounts(hiddenAccounts);
           publish({ ...before, hiddenAccounts });
+        }),
+      setPrefs: (patch: Partial<Prefs>) =>
+        inTurn(async ({ store, saved: before }) => {
+          const prefs = { ...before.prefs, ...patch };
+          await store.setPrefs(prefs);
+          publish({ ...before, prefs });
+        }),
+      setReachedOut: (reachedOut: ReachedOut | undefined) =>
+        inTurn(async ({ store, saved: before }) => {
+          await store.setReachedOut(reachedOut);
+          publish({ ...before, reachedOut });
+        }),
+      markAccountsSeen: (dids: readonly string[]) =>
+        inTurn(async ({ store, saved: before }) => {
+          const seenAccounts = [...new Set([...before.seenAccounts, ...dids])];
+          if (seenAccounts.length === before.seenAccounts.length) return;
+          await store.setSeenAccounts(seenAccounts);
+          publish({ ...before, seenAccounts });
         }),
       dismissAccount: (did: string) =>
         inTurn(async ({ store, saved: before }) => {

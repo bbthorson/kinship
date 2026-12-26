@@ -85,3 +85,47 @@ export async function isFollowing(did: string, other: string, send: Send = publi
 
 /** Bluesky's Find Friends matches. It only reads what Bluesky already has. */
 export const findFriendsMatches = (send: Send): Promise<Profile[]> => allPages(send, 'app.bsky.contact.getMatches', {}, 'matches');
+
+export interface Post {
+  uri: string;
+  /** Empty for a post that's only a picture or a video. */
+  text: string;
+  at: number;
+  has: 'photo' | 'video' | 'link' | undefined;
+}
+
+const Labels = z.array(z.object({ val: z.string() })).optional();
+const PostRow = z.object({
+  post: z.object({
+    uri: z.string(),
+    author: z.object({ did: z.string(), labels: Labels }),
+    record: z.object({ text: z.string(), createdAt: z.iso.datetime({ offset: true }), embed: z.object({ $type: z.string() }).optional().catch(undefined) }),
+    labels: Labels,
+  }),
+});
+
+const HAS: Record<string, Post['has']> = { 'app.bsky.embed.images': 'photo', 'app.bsky.embed.video': 'video', 'app.bsky.embed.external': 'link' };
+
+/**
+ * Someone's newest posts of their own, without replies or reposts. "private"
+ * when they've asked not to be shown to people who aren't signed in, which this
+ * respects because it asks without saying who's asking. Posts with a content
+ * label are left out.
+ */
+export async function recentPosts(did: string, limit: number, send: Send = publicApi): Promise<Post[] | 'private'> {
+  const Feed = z.object({ feed: z.array(z.unknown()) });
+  const { feed } = await get(send, 'app.bsky.feed.getAuthorFeed', { actor: did, filter: 'posts_no_replies', limit: '20' }, Feed);
+  const own = feed.flatMap((row) => {
+    const r = PostRow.safeParse(row);
+    return r.success && r.data.post.author.did === did ? [r.data.post] : [];
+  });
+  if (own.some((p) => p.author.labels?.some((l) => l.val === '!no-unauthenticated'))) return 'private';
+  return own
+    .filter((p) => !p.labels?.length)
+    .map(({ uri, record }) => ({ uri, text: record.text.trim(), at: Date.parse(record.createdAt), has: HAS[record.embed?.$type ?? ''] }))
+    .filter((p) => p.text || p.has)
+    .sort((a, b) => b.at - a.at)
+    .slice(0, limit);
+}
+
+export const postUrl = (did: string, uri: string): string => `https://bsky.app/profile/${did}/post/${uri.split('/').at(-1) ?? ''}`;

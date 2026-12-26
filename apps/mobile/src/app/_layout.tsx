@@ -4,6 +4,7 @@ import { StatusBar } from 'expo-status-bar';
 import { useEffect } from 'react';
 import { AccountProvider } from '../accounts/provider';
 import { ContactsProvider, useContacts } from '../contacts/provider';
+import { FollowUpProvider } from '../follow-up/provider';
 import { JournalProvider, useJournal } from '../journal/provider';
 import { MessagingProvider } from '../messaging/provider';
 import { useTheme } from '../ui/theme';
@@ -29,11 +30,13 @@ export default function Layout() {
     <ContactsProvider>
       <JournalProvider>
         <AccountProvider>
-          <MessagingProvider>
-            <HideSplash />
-            <StatusBar style="auto" />
-            <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: t.background } }} />
-          </MessagingProvider>
+          <FollowUpProvider>
+            <MessagingProvider>
+              <HideSplash />
+              <StatusBar style="auto" />
+              <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: t.background } }} />
+            </MessagingProvider>
+          </FollowUpProvider>
         </AccountProvider>
       </JournalProvider>
     </ContactsProvider>

@@ -2,11 +2,12 @@ import { useLocalSearchParams, useRouter } from 'expo-router';
 import { type ReactNode, useEffect, useState } from 'react';
 import { ActivityIndicator, KeyboardAvoidingView, Pressable, ScrollView, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { capitalize, formatAddress, formatDate, formatLabel, mailUrl, mainNumber, mapUrl, telUrl, webUrl } from '../../contacts/format';
+import { capitalize, formatAddress, formatDate, formatLabel, mailUrl, mainNumber, mapUrl, webUrl } from '../../contacts/format';
 import type { ContactDetail } from '../../contacts/model';
 import { loadDetail } from '../../contacts/native';
 import { milestone, type Occasion, today, upcoming, when } from '../../contacts/occasions';
 import { useContacts } from '../../contacts/provider';
+import { useCall } from '../../follow-up/use-call';
 import { useJournal } from '../../journal/provider';
 import { CHANNELS } from '../../messaging/channels';
 import { useMessage } from '../../messaging/provider';
@@ -54,8 +55,11 @@ function Details({ contact, datesSkipped }: { contact: ContactDetail; datesSkipp
   const small = { color: t.accent, background: t.surface, style: { paddingHorizontal: 16, borderRadius: 24 } };
   const [work, ...moreWork] = contact.works;
   const message = useMessage();
+  const call = useCall();
   const { state: journal } = useJournal();
-  const usualId = journal.status === 'ready' ? journal.journal.people.get(contact.id)?.messageWith : undefined;
+  const person = journal.status === 'ready' ? journal.journal.people.get(contact.id) : undefined;
+  const linked = person?.account !== undefined;
+  const usualId = person?.messageWith;
   const usual = CHANNELS.find((c) => c.id === usualId);
   const main = mainNumber(contact.phones);
   const address = contact.emails.find((e) => e.address)?.address;
@@ -76,7 +80,7 @@ function Details({ contact, datesSkipped }: { contact: ContactDetail; datesSkipp
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10, marginTop: 22 }}>
           {main ? (
             <>
-              <LinkButton label="Call" icon="call" name={`Call ${main}`} url={telUrl(main)} color={t.onAccent} background={t.accent} style={{ flexGrow: 1, minHeight: 56 }} />
+              <Button label="Call" icon="call" name={`Call ${main}`} onPress={() => call(contact, main)} color={t.onAccent} background={t.accent} style={{ flexGrow: 1, minHeight: 56 }} />
               <Button label="Message" icon="message" name={`Message ${main}`} onPress={() => void message(contact, main)} color={t.text} background={t.surface} style={{ flexGrow: 1, minHeight: 56 }} />
             </>
           ) : address ? (
@@ -96,8 +100,10 @@ function Details({ contact, datesSkipped }: { contact: ContactDetail; datesSkipp
         </View>
       ) : null}
       <KeepInTouch contact={contact} />
+      {/* Their posts are something to talk about, so once there's an account it goes first. */}
+      {linked ? <BlueskyAccount contact={contact} /> : null}
       <WhatYouShare contact={contact} />
-      <BlueskyAccount contact={contact} />
+      {linked ? null : <BlueskyAccount contact={contact} />}
       {datesSkipped ? <Text style={{ color: t.muted, fontSize: 14, marginTop: 10 }}>This contact has a date Kinship can't read.</Text> : null}
       <View style={{ marginTop: 22 }}>
         {contact.notes.map((n) => <Field key={n} label="Note" value={n} />)}
@@ -108,7 +114,7 @@ function Details({ contact, datesSkipped }: { contact: ContactDetail; datesSkipp
               {several ? (
                 <>
                   <Button label="Message" name={`Message ${p.number}`} onPress={() => void message(contact, p.number)} {...small} />
-                  <LinkButton label="Call" name={`Call ${p.number}`} url={telUrl(p.number)} {...small} />
+                  <Button label="Call" name={`Call ${p.number}`} onPress={() => p.number && call(contact, p.number)} {...small} />
                 </>
               ) : null}
             </Field>

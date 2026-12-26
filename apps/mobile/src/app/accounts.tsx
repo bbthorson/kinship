@@ -72,7 +72,7 @@ function Card({ profile, children }: { profile: Profile; children: ReactNode }) 
 function People({ index }: ShownContacts) {
   const t = useTheme();
   const { account, as, signOut } = useAccount();
-  const { state, setAccount, dismissAccount } = useJournal();
+  const { state, setAccount, dismissAccount, markAccountsSeen } = useJournal();
   const [found, setFound] = useState<Found[]>();
   const [problems, setProblems] = useState<string[]>([]);
   const [choosing, setChoosing] = useState<string>();
@@ -92,9 +92,11 @@ function People({ index }: ShownContacts) {
         }
       }),
     );
-    setFound(results.flatMap((r) => r.found ?? []));
+    const all = results.flatMap((r) => r.found ?? []);
+    setFound(all);
+    markAccountsSeen(all.filter((f) => f.knownContacts).flatMap((f) => f.profiles.map((p) => p.did))).catch(() => console.warn('could not remember which accounts were shown'));
     setProblems(results.flatMap((r) => r.problem ?? []));
-  }, [as]);
+  }, [as, markAccountsSeen]);
   useEffect(() => {
     if (did) void load();
   }, [did, load]);
