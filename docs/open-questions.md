@@ -8,7 +8,7 @@ Vox Pop's `specs/organizations.md` § 5 (checked 2026-11-14) and the [space sync
 
 | # | Question | Answer |
 |---|---|---|
-| 1 | Kinship vs. Vox Pop's mobile contacts | Kinship **replaces** Vox Pop's contact management. See `apps/mobile/README.md` |
+| 1 | Kinship vs. Vox Pop's mobile contacts | A standalone Android app comes first (decision 0004). Vox Pop can adopt the packages later |
 | 2 | Which Spaces model to build against | The 2026-12-01 beta. Live-sync users are on a Bluesky PDS that supports it. Policy choice: decision 0003 |
 | 3 | `.vcf` fallback vs. zero PII | A sealed vCard: the issuer's phone encrypts it, the key travels in the URL fragment, the broker serves the ciphertext once. Built (`packages/core/src/sealed-vcf.ts`, `POST /i/:token/vcf`) |
 | 4 | Is there a Jetstream for spaces? | Yes, but Kinship doesn't need it: phones register for change notices and the broker relays them. Decision 0002 |
@@ -20,14 +20,19 @@ Vox Pop's `specs/organizations.md` § 5 (checked 2026-11-14) and the [space sync
   contacts in `app.kinship.*` spaces. Not now. Keeping the Dunbar engine and the OS-contacts bridge
   free of any Spaces imports keeps this open: a "local-only" mode would use both without publishing.
 - **Remote scoring algorithms.** Decision 0001, last section.
+- **Atmospheric groups** (the `opensocial.group` proposal). Read in atproto.com's introduction on 2026-12-25, not in the
+  spec itself: a group is a DID with spaces under it, one of them holding the members and roles. Joining takes a record from
+  both sides, and an app adds its own space under the same DID. Grain uses an early revision. It could later be a source for a
+  label's people, or a place to share a card with a whole club. A label (decision 0010) stays private and never becomes a group
+  by itself. Look again with live sharing, and read the spec first.
+- **Whether the garden's numbers are right.** Rhythms, resting and growth are guesses. Decision 0010, last section.
 
 ## Open
 
 ### Naming
-Undecided, and this may become a Vox Pop feature rather than its own brand. `app.kinship.*` and
-"Kinship" are **working names**. Lexicon ids are permanent once published, so the namespace must be
-decided before Phase 1 publishes anything. If this becomes part of Vox Pop, the natural namespace
-is `audio.voxpop.contact.*` under the domain Vox Pop already holds. Until then, code refers to
+It's its own brand, not a Vox Pop feature (decided 2026-12-25, [`brand.md`](brand.md)), but the name is undecided:
+`app.kinship.*` and "Kinship" are **working names**. Lexicon ids are permanent once published, so the namespace must be
+decided before Phase 1 publishes anything. Until then, code refers to
 NSIDs only through `packages/core/src/nsid.ts`, so a rename touches that file and the lexicon JSON.
 
 ### Beta specifics, checked 2026-12-25
@@ -70,8 +75,15 @@ caller's `#atproto` key from PLC or host-level `did:web`, bound to a method by `
 - Only `Multikey` verification methods are read. Legacy `EcdsaSecp256k1VerificationKey2019`
   documents are refused, not half-supported.
 
+### Find Friends from another app
+Read from Bluesky's source and lexicons on 2026-12-25, decision 0007. `bsky.social` accepted a pushed
+authorization request for our client and `rpc:app.bsky.contact.getMatches`. Still to confirm with a real account:
+- That `getMatches` answers an app other than Bluesky's own.
+- Whether people you already follow are left out of it. They are left out of `matchesCount`.
+
 ### Vault key recovery
-A recovery phrase as the floor. Passkey PRF wrapping needs PRF support from both platforms' passkey
+Backup files use a generated 24-character recovery code (decision 0005). Whether the synced vault uses the
+same code is still open. A recovery phrase as the floor. Passkey PRF wrapping needs PRF support from both platforms' passkey
 providers.
 
 ### Sealed vCard on React Native

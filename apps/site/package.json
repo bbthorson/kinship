@@ -1,0 +1,24 @@
+{
+  "name": "@kinship/site",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "wrangler dev",
+    "deploy": "wrangler deploy",
+    "typecheck": "tsc -p .",
+    "types": "wrangler types",
+    "db:migrate:local": "wrangler d1 migrations apply kinship-site-waitlist --local",
+    "db:migrate:remote": "wrangler d1 migrations apply kinship-site-waitlist --remote",
+    "generate:og": "node scripts/generate-og.mjs"
+  },
+  "dependencies": {
+    "@kinship/garden": "*",
+    "zod": "^4.0.0"
+  },
+  "devDependencies": {
+    "@fontsource-variable/figtree": "^6.0.0",
+    "@fontsource-variable/literata": "^6.0.0",
+    "wrangler": "4.149.0"
+  }
+}

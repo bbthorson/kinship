@@ -1,3 +1,4 @@
+import { AllowlistPageSchema, BROKER_METHOD, encodeAllowlistCursor } from '@kinship/core';
 import { describe, expect, it, vi } from 'vitest';
 import { type ChangePusher, createApp } from './app';
 import { MemoryStore } from './store';
@@ -278,5 +279,163 @@ describe('space watches (decision 0002)', () => {
     expect((await call(NOTIFY, null, { space: CELL, token: second, update })).status).toBe(200);
     await call('/api/v1/revocations', ALICE, { did: BOB, spaceRefs: [CELL] });
     expect((await call(NOTIFY, null, { space: CELL, token: second, update })).status).toBe(400);
+  });
+
+  it('refuses revoking another issuer\'s space and leaves watches intact', async () => {
+    const { call, watch } = await watching();
+    const token = await watch();
+    const res = await call('/api/v1/revocations', CAROL, { did: BOB, spaceRefs: [CELL] });
+    expect(res.status).toBe(403);
+    expect(((await res.json()) as { error: { code?: string } }).error.code).toBe('NOT_SPACE_AUTHORITY');
+    expect((await call(NOTIFY, null, { space: CELL, token, update })).status).toBe(200);
+  });
+});
+
+describe('allowlist listing (decision 0003)', () => {
+  const DAVE = 'did:plc:dave';
+  const WORK = `at:space/${ALICE}/app.kinship.space.context/3kwork`;
+  const CAROL_SPACE = `at:space/${CAROL}/app.kinship.space.channel/3kcarol`;
+
+  const parsePage = async (res: Response) => {
+    const body = (await res.json()) as { success: true; data: unknown };
+    expect(body.success).toBe(true);
+    return AllowlistPageSchema.parse(body.data);
+  };
+
+  it('requires auth and checks the listAllowlist lxm', async () => {
+    const seen: string[] = [];
+    const app = createApp({
+      store: new MemoryStore(),
+      publicBaseUrl: 'https://kinship.test',
+      verifyCaller: async (r, lxm) => {
+        seen.push(lxm);
+        return r.headers.get('x-did');
+      },
+    });
+    expect((await app.request('/api/v1/allowlist')).status).toBe(401);
+    expect(seen).toEqual([BROKER_METHOD.listAllowlist]);
+    expect((await app.request('/api/v1/allowlist', { headers: { 'x-did': ALICE } })).status).toBe(200);
+    expect(seen).toEqual([BROKER_METHOD.listAllowlist, BROKER_METHOD.listAllowlist]);
+  });
+
+  it('lists active auto and approved entries sorted by (spaceRef, did), sets no-store, and preserves grantedAt', async () => {
+    const { call, clock, invite } = setup();
+    await call(`/i/${await invite({ spaceRefs: [RUGBY, CELL] })}/redeem`, BOB, {});
+
+    // Second invite for CELL later keeps Bob's original grantedAt
+    clock.t = 1_005_000;
+    await call(`/i/${await invite({ spaceRefs: [CELL, WORK] })}/redeem`, BOB, {});
+
+    // Manual approve for Carol, leave Dave pending, deny Eve
+    clock.t = 1_010_000;
+    const approveTok = await invite({ approvalMode: 'manual', spaceRefs: [CELL] });
+    const approveReq = ((await (await call(`/i/${approveTok}/redeem`, CAROL, {})).json()) as { data: { requestId: string } }).data.requestId;
+    expect((await call(`/api/v1/requests/${approveReq}/approve`, ALICE, {})).status).toBe(200);
+
+    const pendingTok = await invite({ approvalMode: 'manual', spaceRefs: [CELL] });
+    expect((await call(`/i/${pendingTok}/redeem`, DAVE, {})).status).toBe(202);
+
+    const denyTok = await invite({ approvalMode: 'manual', spaceRefs: [RUGBY] });
+    const denyReq = ((await (await call(`/i/${denyTok}/redeem`, 'did:plc:eve', {})).json()) as { data: { requestId: string } }).data.requestId;
+    expect((await call(`/api/v1/requests/${denyReq}/deny`, ALICE, {})).status).toBe(200);
+
+    // Carol's own space stays isolated
+    const carolInvite = await call('/api/v1/invites', CAROL, {
+      bundleId: 'b', spaceRefs: [CAROL_SPACE], maxUses: 1, ttlSeconds: 3600, approvalMode: 'auto',
+    });
+    const carolToken = ((await carolInvite.json()) as { data: { token: string } }).data.token;
+    await call(`/i/${carolToken}/redeem`, BOB, {});
+
+    const res = await call('/api/v1/allowlist', ALICE);
+    expect(res.status).toBe(200);
+    expect(res.headers.get('cache-control')).toBe('no-store');
+    expect(await parsePage(res)).toEqual({
+      items: [
+        { spaceRef: CELL, did: BOB, grantedAt: 1_000_000 },
+        { spaceRef: CELL, did: CAROL, grantedAt: 1_010_000 },
+        { spaceRef: RUGBY, did: BOB, grantedAt: 1_000_000 },
+        { spaceRef: WORK, did: BOB, grantedAt: 1_005_000 },
+      ],
+      nextCursor: null,
+    });
+
+    const carolPage = await parsePage(await call('/api/v1/allowlist', CAROL));
+    expect(carolPage.items).toEqual([{ spaceRef: CAROL_SPACE, did: BOB, grantedAt: 1_010_000 }]);
+
+    // Revoking drops only the revoked space
+    await call('/api/v1/revocations', ALICE, { did: BOB, spaceRefs: [RUGBY] });
+    const afterRevoke = await parsePage(await call('/api/v1/allowlist', ALICE));
+    expect(afterRevoke.items).toEqual([
+      { spaceRef: CELL, did: BOB, grantedAt: 1_000_000 },
+      { spaceRef: CELL, did: CAROL, grantedAt: 1_010_000 },
+      { spaceRef: WORK, did: BOB, grantedAt: 1_005_000 },
+    ]);
+  });
+
+  it('filters by space, did, and both, and paginates completely across limits 1 and 2', async () => {
+    const { call, clock, invite } = setup();
+    await call(`/i/${await invite({ spaceRefs: [CELL, RUGBY] })}/redeem`, BOB, {});
+    clock.t += 1000;
+    await call(`/i/${await invite({ spaceRefs: [CELL, WORK] })}/redeem`, CAROL, {});
+    clock.t += 1000;
+    await call(`/i/${await invite({ spaceRefs: [WORK] })}/redeem`, BOB, {});
+
+    const collectAll = async (base: Record<string, string>, limit: number) => {
+      const items = [];
+      let cursor: string | null = null;
+      let pages = 0;
+      do {
+        const q = new URLSearchParams({ ...base, limit: String(limit), ...(cursor ? { cursor } : {}) });
+        const page = await parsePage(await call(`/api/v1/allowlist?${q}`, ALICE));
+        items.push(...page.items);
+        cursor = page.nextCursor;
+        pages++;
+      } while (cursor !== null);
+      return { items, pages };
+    };
+
+    const full = await parsePage(await call('/api/v1/allowlist', ALICE));
+    expect(full.items).toHaveLength(5);
+
+    expect((await collectAll({}, 1)).items).toEqual(full.items);
+    expect((await collectAll({}, 2)).items).toEqual(full.items);
+    // Exact multiple: 2 items in CELL with limit=2 finishes in 1 page with nextCursor null
+    const cellExact = await collectAll({ space: CELL }, 2);
+    expect(cellExact.pages).toBe(1);
+    expect(cellExact.items).toEqual(full.items.filter((e) => e.spaceRef === CELL));
+    expect((await collectAll({ space: CELL }, 1)).items).toEqual(cellExact.items);
+
+    const bobAll = await collectAll({ did: BOB }, 1);
+    expect(bobAll.items).toEqual(full.items.filter((e) => e.did === BOB));
+    expect((await collectAll({ did: BOB }, 2)).items).toEqual(bobAll.items);
+
+    const both = await parsePage(await call(`/api/v1/allowlist?${new URLSearchParams({ space: WORK, did: BOB })}`, ALICE));
+    expect(both).toEqual({
+      items: [{ spaceRef: WORK, did: BOB, grantedAt: 1_002_000 }],
+      nextCursor: null,
+    });
+  });
+
+  it('rejects foreign spaces, vault/malformed spaces, bad cursors, and invalid limits', async () => {
+    const { call } = setup();
+    const foreign = await call(`/api/v1/allowlist?${new URLSearchParams({ space: CELL })}`, CAROL);
+    expect(foreign.status).toBe(403);
+    expect(((await foreign.json()) as { error: { code?: string } }).error.code).toBe('NOT_SPACE_AUTHORITY');
+
+    const badQueries: Record<string, string>[] = [
+      { space: `at:space/${ALICE}/app.kinship.space.vault/self` },
+      { space: 'cell' },
+      { limit: '0' },
+      { limit: '101' },
+      { limit: 'abc' },
+      { cursor: 'not-a-cursor' },
+      { cursor: encodeAllowlistCursor({ spaceRef: CAROL_SPACE, did: BOB }) },
+      { space: RUGBY, cursor: encodeAllowlistCursor({ spaceRef: CELL, did: BOB }) },
+      { did: CAROL, cursor: encodeAllowlistCursor({ spaceRef: CELL, did: BOB }) },
+    ];
+    for (const q of badQueries) {
+      const res = await call(`/api/v1/allowlist?${new URLSearchParams(q)}`, ALICE);
+      expect(res.status, JSON.stringify(q)).toBe(400);
+    }
   });
 });

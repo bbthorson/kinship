@@ -1,0 +1,54 @@
+{
+  "expo": {
+    "name": "Kinship",
+    "slug": "kinship",
+    "scheme": ["kinship", "audio.voxpop.kinship"],
+    "version": "0.8.0",
+    "platforms": ["android"],
+    "userInterfaceStyle": "automatic",
+    "android": {
+      "package": "app.kinship.mobile",
+      "versionCode": 8,
+      "allowBackup": false,
+      "permissions": ["android.permission.READ_CONTACTS", "android.permission.WRITE_CONTACTS"],
+      "blockedPermissions": [
+        "android.permission.SYSTEM_ALERT_WINDOW",
+        "android.permission.USE_BIOMETRIC",
+        "android.permission.USE_FINGERPRINT",
+        "android.permission.READ_EXTERNAL_STORAGE",
+        "android.permission.WRITE_EXTERNAL_STORAGE"
+      ]
+    },
+    "plugins": [
+      "expo-router",
+      [
+        "expo-splash-screen",
+        { "image": "./assets/splash.png", "imageWidth": 180, "backgroundColor": "#FBFAF7", "dark": { "image": "./assets/splash.png", "backgroundColor": "#151613" } }
+      ],
+      "expo-contacts",
+      "./plugins/with-message-apps.js",
+      "expo-secure-store",
+      ["expo-sqlite", { "useSQLCipher": true }],
+      [
+        "expo-font",
+        {
+          "android": {
+            "fonts": [
+              {
+                "fontFamily": "Figtree",
+                "fontDefinitions": [
+                { "path": "../../node_modules/@expo-google-fonts/figtree/400Regular/Figtree_400Regular.ttf", "weight": 400 },
+                { "path": "../../node_modules/@expo-google-fonts/figtree/500Medium/Figtree_500Medium.ttf", "weight": 500 },
+                { "path": "../../node_modules/@expo-google-fonts/figtree/600SemiBold/Figtree_600SemiBold.ttf", "weight": 600 },
+                { "path": "../../node_modules/@expo-google-fonts/figtree/700Bold/Figtree_700Bold.ttf", "weight": 700 }
+                ]
+              }
+            ]
+          }
+        }
+      ]
+    ],
+    "owner": "bbthorson",
+    "extra": { "eas": { "projectId": "7631c494-bc3d-438d-bf07-e2194ca34de6" } }
+  }
+}
