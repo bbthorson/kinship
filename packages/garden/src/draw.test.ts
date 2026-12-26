@@ -53,6 +53,18 @@ describe('drawing primitives', () => {
     }
   });
 
+  it('adds two valid birthday sparkle layers across both palettes', () => {
+    for (const colors of [DAY_GARDEN, NIGHT_GARDEN]) {
+      for (const plant of every) {
+        const plain = drawPlant({ ...plant, birthday: false }, colors, { x: 80, y: 212, scale: 1 });
+        const withBirthday = drawPlant({ ...plant, birthday: true }, colors, { x: 80, y: 212, scale: 1 });
+        expect(withBirthday.length).toBe(plain.length + 2);
+        expect(withBirthday.length).toBeLessThan(25);
+        for (const layer of withBirthday) expect(layer.d).toMatch(PATH_RE);
+      }
+    }
+  });
+
   it('draws standalone flowers and the robin bird cleanly', () => {
     for (const flower of [...FLOWERS, WILDFLOWER]) {
       const layers = drawFlower(flower, { x: 50, y: 50, scale: 1 });

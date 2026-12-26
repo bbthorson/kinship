@@ -4,7 +4,7 @@ import { DAY_MS, type DunbarEvent } from '@kinship/dunbar';
 import { describe, expect, it } from 'vitest';
 import { parseSummaries } from '../contacts/model';
 import { backupDue } from './backup-due';
-import { buildJournal, describeWhen, personAfterMerge, type EventDraft, planRing, planSnooze, planTalk, ringMembers } from './journal';
+import { buildJournal, describeWhen, effectiveRhythm, personAfterMerge, type EventDraft, planEvergreen, planRhythm, planRing, planSnooze, planTalk, ringMembers } from './journal';
 import { afterMerge, detailsOf, matchPeople, staleDetails } from './match';
 import { interactions, LOGGABLE, picked, pickedAlgorithm } from './setup';
 import { BackupContentSchema, type Db, JournalStore, toBackupContent } from './store';
@@ -106,6 +106,78 @@ describe('journal', () => {
 
   it.each([[0, 'today'], [1, 'yesterday'], [2, 'on Sunday'], [12, '12 days ago'], [50, 'in November'], [700, 'in February 2025']])('%i days', (days, text) => {
     expect(describeWhen(NOW - days * DAY_MS, NOW, 'en-US')).toBe(text);
+  });
+});
+
+describe('rhythm and evergreen', () => {
+  const list = contacts(contact('7', 'Nora W', '4145550142'), contact('8', 'Nora Alt', '4145550143'));
+  const people = [person(1, 'Nora W', { nativeId: '7', phones: ['4145550142'], grounds: [uuid(1)] })];
+  const rug = ground(1, 'Rugby', { rhythmDays: 14 });
+  const at = NOW - 10 * DAY_MS;
+  const ringPlan = planRing(new Map(), uuid(1), 'support', at);
+  const inRing = stamp(ringPlan.ok ? ringPlan.events : []);
+
+  it('plans half_life_set, overrides label and ring rhythm, and no-ops when unchanged', () => {
+    expect(planRhythm(new Map(), uuid(9), null, NOW)).toEqual([]);
+    const rels = buildJournal(people, inRing, list, NOW, [rug]).relationships;
+    expect(planRhythm(rels, uuid(1), null, NOW)).toEqual([]);
+    expect(buildJournal(people, inRing, list, NOW, [rug]).suggestions).toEqual([]);
+
+    const shorter = stamp(planRhythm(rels, uuid(1), 7, NOW));
+    expect(shorter).toMatchObject([{ type: 'half_life_set', days: 7, contactId: uuid(1) }]);
+    const j = buildJournal(people, [...inRing, ...shorter], list, NOW, [rug]);
+    expect(j.people.get('7')?.rhythmDays).toBe(7);
+    expect(j.suggestions.map((s) => s.person.contact.id)).toEqual(['7']);
+    expect(planRhythm(j.relationships, uuid(1), 7, NOW)).toEqual([]);
+
+    const reset = stamp(planRhythm(j.relationships, uuid(1), null, NOW));
+    expect(reset).toMatchObject([{ type: 'half_life_set', days: null, contactId: uuid(1) }]);
+    const back = buildJournal(people, [...inRing, ...shorter, ...reset], list, NOW, [rug]);
+    expect(back.people.get('7')?.rhythmDays).toBeUndefined();
+    expect(back.suggestions).toEqual([]);
+  });
+
+  it('plans evergreen_set, keeps people unsuggested, and clears evergreen when choosing a rhythm or default', () => {
+    expect(planEvergreen(new Map(), uuid(9), false, NOW)).toEqual([]);
+    const rels = buildJournal(people, inRing, list, NOW).relationships;
+    const setEv = stamp(planEvergreen(rels, uuid(1), true, NOW));
+    expect(setEv).toMatchObject([{ type: 'evergreen_set', evergreen: true, contactId: uuid(1) }]);
+    const j = buildJournal(people, [...inRing, ...setEv], list, NOW + 900 * DAY_MS);
+    expect(j.people.get('7')).toMatchObject({ evergreen: true, score: { score: 100, drifting: false, resting: false } });
+    expect(j.suggestions).toEqual([]);
+    expect(planEvergreen(j.relationships, uuid(1), true, NOW)).toEqual([]);
+
+    const backToDefault = stamp(planRhythm(j.relationships, uuid(1), null, NOW));
+    expect(backToDefault).toMatchObject([{ type: 'evergreen_set', evergreen: false, contactId: uuid(1) }]);
+    const afterDefault = buildJournal(people, [...inRing, ...setEv, ...backToDefault], list, NOW);
+    expect(afterDefault.people.get('7')?.evergreen).toBe(false);
+
+    const withCustom = stamp(planRhythm(j.relationships, uuid(1), 30, NOW));
+    expect(withCustom).toMatchObject([
+      { type: 'evergreen_set', evergreen: false, contactId: uuid(1) },
+      { type: 'half_life_set', days: 30, contactId: uuid(1) },
+    ]);
+  });
+
+  it('computes effectiveRhythm with precedence evergreen > person > ground > ring', () => {
+    expect(effectiveRhythm({ ring: 'dormant', evergreen: false, rhythmDays: 14, grounds: [rug] })).toBeUndefined();
+    expect(effectiveRhythm({ ring: 'support', evergreen: true, rhythmDays: 14, grounds: [rug] })).toEqual({ kind: 'evergreen' });
+    expect(effectiveRhythm({ ring: 'support', evergreen: false, rhythmDays: 30, grounds: [rug] })).toEqual({ kind: 'person', days: 30 });
+    expect(effectiveRhythm({ ring: 'support', evergreen: false, rhythmDays: undefined, grounds: [rug] })).toEqual({ kind: 'ground', days: 14, groundName: 'Rugby' });
+    expect(effectiveRhythm({ ring: 'support', evergreen: false, rhythmDays: undefined, grounds: [] })).toEqual({ kind: 'ring', days: 7, ring: 'support' });
+  });
+
+  it('preserves evergreen and rhythmDays in personAfterMerge', () => {
+    const both = contacts({ ...contact('7', 'Nora W'), phones: [{ id: 'p', label: 'mobile', number: '4145550142' }, { id: 'q', label: 'mobile', number: '4145550143' }] });
+    const [merged] = both;
+    if (!merged) throw new Error('unreachable');
+    const two = [person(1, 'Nora W', { nativeId: '7', phones: ['4145550142'] }), person(2, 'Nora Alt', { nativeId: '8', phones: ['4145550143'] })];
+    const events = [
+      ...inRing,
+      ...stamp(planRhythm(buildJournal(two, inRing, list, NOW).relationships, uuid(1), 60, NOW)),
+      ...stamp(planEvergreen(buildJournal(two, inRing, list, NOW).relationships, uuid(2), true, NOW)),
+    ];
+    expect(personAfterMerge({ people: two, events, grounds: [] }, list, ['7', '8'], merged, NOW)).toMatchObject({ ring: 'support', rhythmDays: 60, evergreen: true });
   });
 });
 

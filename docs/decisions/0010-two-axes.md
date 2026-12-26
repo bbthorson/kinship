@@ -65,7 +65,9 @@ sharing something must always be its own choice.
 - **Growth:** from the days you've logged a talk on: 1, 5 and 15. Time apart never lowers it. An old friend starts as a
   sprout, because it's what Kinship has seen, not how long you've known them.
 - **Season:** in bloom, green, or resting, by the scoring algorithm. A sprout never rests.
+- **Never fades:** an evergreen plant stays in bloom once it has flowered (without mulch) and isn't suggested.
 - **Mulch:** its clock is stopped, by "Not now" or a break.
+- **Birthday:** a warm sparkle around the crown when a birthday is within the next week, also stated in words.
 - **In words too:** the garden list says everything the picture does.
 
 ## Still open
@@ -75,4 +77,4 @@ sharing something must always be its own choice.
    family a longer default. Today no label has a default rhythm.
 2. **The numbers.** The ring intervals (7, 30 and 90 days), four times for resting, and 1, 5 and 15 days for growth
    are all guesses, to be changed after living with them.
-3. **Not in the app yet:** one person's own rhythm and evergreen (both in the log's format), and a birthday on the plant.
+3. **Built 2026-12-26:** one person's own rhythm (`half_life_set`), evergreen (`evergreen_set`), and a birthday on the plant.

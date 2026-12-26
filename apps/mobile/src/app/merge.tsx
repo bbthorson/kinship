@@ -11,7 +11,7 @@ import { describeCopy, type StoredContact } from '../contacts/stored';
 import { mergeContacts } from '../contacts/writer';
 import { describeWhen, type Person, personAfterMerge } from '../journal/journal';
 import { useJournal } from '../journal/provider';
-import { RING_LABELS } from '../journal/setup';
+import { describeRhythm, RING_LABELS } from '../journal/setup';
 import { Avatar } from '../ui/avatar';
 import { Button } from '../ui/button';
 import { Header } from '../ui/header';
@@ -50,8 +50,10 @@ function linesOf(c: ContactDetail): { label: string; value: string }[] {
 }
 
 function linesInKinship(p: Person): { label: string; value: string }[] {
+  const rhythm = p.evergreen ? 'Never fades' : p.rhythmDays !== undefined ? describeRhythm(p.rhythmDays) : undefined;
   return [
     { label: 'Ring', value: RING_LABELS[p.ring] },
+    ...(rhythm ? [{ label: 'Rhythm', value: rhythm }] : []),
     ...(p.lastTalkedAt === undefined ? [] : [{ label: 'Last talked', value: describeWhen(p.lastTalkedAt, Date.now()) }]),
     ...(p.grounds.length > 0 ? [{ label: 'What you share', value: p.grounds.map((g) => g.name).join(', ') }] : []),
     ...(p.next ? [{ label: 'Ask next time', value: p.next }] : []),

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { parseDates, parseSummaries } from './model';
-import { headline, milestone, nextTime, pickFeatured, upcoming, when } from './occasions';
+import { headline, milestone, nextTime, pickFeatured, upcoming, upcomingBirthday, when } from './occasions';
 import { type Range, readAround } from './read-around';
 
 const from = { year: 2027, month: 1, day: 5 }; // a Tuesday
@@ -56,6 +56,20 @@ describe('upcoming', () => {
     const o = upcoming(people({ name: 'Ada', dates: [['birthday', 1, 4]] }), from)[0];
     expect(o?.days).toBe(364);
     expect(o && when(o, 'en-US')).toBe('January 4');
+  });
+});
+
+describe('upcomingBirthday', () => {
+  it.each<[string, Entry, { year: number; month: number; day: number }, number | undefined]>([
+    ['today', ['birthday', 1, 5, 1990], from, 0],
+    ['in 6 days', ['birthday', 1, 11], from, 6],
+    ['in 7 days', ['birthday', 1, 12], from, undefined],
+    ['anniversary today', ['anniversary', 1, 5], from, undefined],
+    ['Feb 29 in a non-leap year', ['birthday', 2, 29, 1992], { year: 2027, month: 2, day: 25 }, 3],
+  ])('%s', (_, entry, day, expectedDays) => {
+    const [ada] = people({ name: 'Ada', dates: [entry] });
+    if (!ada) throw new Error('missing contact');
+    expect(upcomingBirthday(ada, day)?.days).toBe(expectedDays);
   });
 });
 

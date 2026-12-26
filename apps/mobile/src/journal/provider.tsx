@@ -9,7 +9,7 @@ import { useContacts } from '../contacts/provider';
 import type { ReachedOut } from '../follow-up/follow-up';
 import { readBackup, type ReadBackupResult, saveBackup, shareBackup } from './backup-file';
 import { discardJournalDb, KeyLostError, openJournalDb } from './db';
-import { buildJournal, type EventDraft, type Journal, planRing, planSnooze, planTalk } from './journal';
+import { buildJournal, type EventDraft, type Journal, planEvergreen, planRhythm, planRing, planSnooze, planTalk } from './journal';
 import { fold } from '../contacts/search';
 import { afterMerge, detailsOf, type Reachable, staleDetails } from './match';
 import { type JournalData, JournalStore, type Merge, type Prefs } from './store';
@@ -43,6 +43,10 @@ interface JournalValue {
   removeTalk: (tid: string) => Promise<void>;
   /** False when the ring is full and nobody was named to move out. */
   setRing: (contact: Reachable, ring: Ring, moveOut?: string) => Promise<boolean>;
+  /** Sets this person's own usual gap in days, or clears it (`null`) back to their label or ring. Also clears evergreen. */
+  setRhythm: (contact: Reachable, days: number | null) => Promise<void>;
+  /** Marks someone as never fading and never suggested, or turns that off. */
+  setEvergreen: (contact: Reachable, evergreen: boolean) => Promise<void>;
   setNext: (contact: Reachable, next: string) => Promise<void>;
   /** Links a contact to an account, or unlinks it. */
   setAccount: (contact: Reachable, account: LinkedAccount | undefined) => Promise<void>;
@@ -224,6 +228,20 @@ export function JournalProvider({ children }: { children: ReactNode }) {
           const plan = planRing(j.relationships, id, ring, now, moveOut);
           return plan.ok ? { people: added, events: plan.events } : null;
         }),
+      setRhythm: async (contact: Reachable, days: number | null) => {
+        await change((j, now) => {
+          const { id, added } = personFor(j, contact, now);
+          const events = planRhythm(j.relationships, id, days, now);
+          return events.length > 0 ? { people: added, events } : null;
+        });
+      },
+      setEvergreen: async (contact: Reachable, evergreen: boolean) => {
+        await change((j, now) => {
+          const { id, added } = personFor(j, contact, now);
+          const events = planEvergreen(j.relationships, id, evergreen, now);
+          return events.length > 0 ? { people: added, events } : null;
+        });
+      },
       setNext: (contact: Reachable, next: string) => setDetail(contact, { next: next.trim() || undefined }, { next: undefined }),
       setAccount: (contact: Reachable, account: LinkedAccount | undefined) => setDetail(contact, { account }, { account: undefined }),
       setMessageWith: (contact: Reachable, messageWith: string) => setDetail(contact, { messageWith }, { messageWith: undefined }),

@@ -1,7 +1,7 @@
 import { drawFlower, drawPlant, type Flower, type Layer } from '@kinship/garden';
 import { useMemo } from 'react';
 import Svg, { Path } from 'react-native-svg';
-import type { Plant } from '../garden/plant';
+import { toPlantVisual, type Plant } from '../garden/plant';
 import { useTheme } from './theme';
 
 export function Layers({ layers }: { layers: readonly Layer[] }) {
@@ -11,8 +11,8 @@ export function Layers({ layers }: { layers: readonly Layer[] }) {
 /** One plant on its own. Decorative: say what it shows in words beside it. */
 export function PlantPicture({ plant, height }: { plant: Plant; height: number }) {
   const { garden } = useTheme();
-  const { flower, stage, season, mulched } = plant;
-  const layers = useMemo(() => drawPlant({ flower, stage, season, mulched }, garden, { x: 80, y: 212, scale: 1 }), [flower, stage, season, mulched, garden]);
+  const { flower, stage, season, mulched, birthday } = toPlantVisual(plant);
+  const layers = useMemo(() => drawPlant({ flower, stage, season, mulched, birthday }, garden, { x: 80, y: 212, scale: 1 }), [flower, stage, season, mulched, birthday, garden]);
   return (
     <Svg width={(height * 160) / 220} height={height} viewBox="0 0 160 220" accessible={false}>
       <Layers layers={layers} />

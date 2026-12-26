@@ -19,8 +19,11 @@ export const CHOOSABLE_RINGS: readonly Ring[] = ['support', 'sympathy', 'affinit
 export const FIRST_RING: Ring = 'support';
 export const FIRST_RING_SIZE = RING_CAPS[FIRST_RING];
 
+/** Usual gap between talks for each ring, in days, when neither the person nor their main label overrides it. */
+export const RING_RHYTHMS: Record<Exclude<Ring, 'dormant'>, number> = { support: 7, sympathy: 30, affinity: 90, clan: 365 };
+
 /** Who has gone quiet, by how long since you talked, with no score to watch. The garden's seasons use it too. */
-const QUIET: Choice = { id: cadenceAlgorithm.id, params: { intervalDays: { support: 7, sympathy: 30, affinity: 90, clan: 365 } } };
+const QUIET: Choice = { id: cadenceAlgorithm.id, params: { intervalDays: RING_RHYTHMS } };
 export const pickedAlgorithm = builtInAlgorithms.pick(QUIET);
 export const algorithm = pickedAlgorithm.value;
 
@@ -35,7 +38,7 @@ export const suggester = picked.value;
 export const MAX_SUGGESTIONS = 2;
 export const NOT_NOW_DAYS = 7;
 
-/** Offered as the usual gap between talks for a label, in days. */
+/** Offered as the usual gap between talks for a label or person, in days. */
 export const RHYTHMS: readonly { days: number; label: string }[] = [
   { days: 7, label: 'Weekly' },
   { days: 14, label: 'Every 2 weeks' },
@@ -44,5 +47,10 @@ export const RHYTHMS: readonly { days: number; label: string }[] = [
   { days: 182, label: 'Twice a year' },
   { days: 365, label: 'Yearly' },
 ];
+
+export function describeRhythm(days: number): string {
+  return RHYTHMS.find((r) => r.days === days)?.label ?? (days === 1 ? 'Daily' : `Every ${days} days`);
+}
+
 /** How long a label can take a break for, in months. */
 export const BREAK_MONTHS: readonly number[] = [1, 3, 6];

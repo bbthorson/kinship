@@ -11,6 +11,7 @@ export interface PlantVisual {
   stage: Stage;
   season: Season;
   mulched?: boolean;
+  birthday?: boolean;
 }
 
 /**
@@ -55,6 +56,19 @@ const K = 0.5523;
 const oval = (cx: number, cy: number, rx: number, ry = rx): string => {
   const at = (x: number, y: number) => `${round(cx + x * rx)} ${round(cy + y * ry)}`;
   return `M${at(0, -1)}C${at(K, -1)} ${at(1, -K)} ${at(1, 0)}C${at(1, K)} ${at(K, 1)} ${at(0, 1)}C${at(-K, 1)} ${at(-1, K)} ${at(-1, 0)}C${at(-1, -K)} ${at(-K, -1)} ${at(0, -1)}Z`;
+};
+
+/** A four-pointed sparkle centered at (cx, cy), drawn with only M/C/Z so `place` can transform it. */
+const star = (cx: number, cy: number, r: number): string => {
+  const s = r * 0.16;
+  const pt = (x: number, y: number) => `${round(cx + x)} ${round(cy + y)}`;
+  return (
+    `M${pt(0, -r)}` +
+    `C${pt(s, -s)} ${pt(s, -s)} ${pt(r, 0)}` +
+    `C${pt(s, s)} ${pt(s, s)} ${pt(0, r)}` +
+    `C${pt(-s, s)} ${pt(-s, s)} ${pt(-r, 0)}` +
+    `C${pt(-s, -s)} ${pt(-s, -s)} ${pt(0, -r)}Z`
+  );
 };
 
 const repeat = <T>(n: number, make: (i: number) => T): T[] => Array.from({ length: n }, (_, i) => make(i));
@@ -117,6 +131,8 @@ const STEMS: Record<Stage, readonly (readonly [lean: number, height: number, siz
   4: [[5, 150, 1.08], [-38, 112, 0.84], [37, 92, 0.74]],
 };
 
+const CROWN_Y: Record<Stage, number> = { 1: -56, 2: -104, 3: -146, 4: -172 };
+
 export function drawPlant(plant: PlantVisual, colors: PlantColors, at: { x: number; y: number; scale: number }): Layer[] {
   const { flower, stage, season } = plant;
   const resting = season === 'rest';
@@ -143,6 +159,26 @@ export function drawPlant(plant: PlantVisual, colors: PlantColors, at: { x: numb
     }
   }
   if (plant.mulched) layers.push({ d: place(base, MULCH), fill: colors.mulch }, { d: place(base, MULCH_CHIPS), stroke: colors.mulchDark, width: 3.5 * at.scale });
+  if (plant.birthday) {
+    const cy = CROWN_Y[stage];
+    layers.push(
+      {
+        d: place(
+          base,
+          star(-42, cy, 11) +
+            star(40, cy + 14, 7.5) +
+            star(-24, cy - 20, 5) +
+            oval(24, cy - 16, 2.6) +
+            oval(-52, cy + 16, 2.2),
+        ),
+        fill: colors.birthday,
+      },
+      {
+        d: place(base, star(-42, cy, 5.2) + star(40, cy + 14, 3.6)),
+        fill: colors.birthdayLight,
+      },
+    );
+  }
   return layers;
 }
 

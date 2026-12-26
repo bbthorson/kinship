@@ -8,6 +8,8 @@ export interface PlantColors {
   restBud: string;
   mulch: string;
   mulchDark: string;
+  birthday: string;
+  birthdayLight: string;
 }
 
 export interface GardenPalette extends PlantColors {
@@ -35,6 +37,8 @@ export const DAY_GARDEN: GardenPalette = {
   restBud: '#E4E8D8',
   mulch: '#9A7852',
   mulchDark: '#79593B',
+  birthday: '#D4921A',
+  birthdayLight: '#F7DF8C',
 };
 
 export const NIGHT_GARDEN: GardenPalette = {
@@ -53,4 +57,6 @@ export const NIGHT_GARDEN: GardenPalette = {
   restBud: '#C9D2BE',
   mulch: '#8A6A4B',
   mulchDark: '#6E5238',
+  birthday: '#F3D27A',
+  birthdayLight: '#FFF2C2',
 };

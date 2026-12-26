@@ -4,7 +4,7 @@ import Svg, { Ellipse, Path, Rect } from 'react-native-svg';
 import { drawBird, drawPlant } from '@kinship/garden';
 import { firstName } from '../contacts/occasions';
 import { layOut, NO_BACK_TOP, NO_FRONT_HEIGHT, SCENE } from '../garden/layout';
-import { describePlant, plantOf } from '../garden/plant';
+import { describePlant, plantOf, toPlantVisual } from '../garden/plant';
 import type { Person } from '../journal/journal';
 import { Layers } from './plant';
 import { Text } from './text';
@@ -28,7 +28,7 @@ export function GardenScene({ people, hello, onOpen, onOpenAll }: Props) {
     const now = Date.now();
     return layOut(people).flatMap((spot) => {
       const plant = plantOf(spot.person, now);
-      return plant ? [{ ...spot, plant, layers: drawPlant(plant, g, spot) }] : [];
+      return plant ? [{ ...spot, plant, layers: drawPlant(toPlantVisual(plant), g, spot) }] : [];
     });
   }, [people, g]);
   const front = plants.filter((p) => p.front);

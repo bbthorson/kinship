@@ -1,5 +1,6 @@
 import { isOnBreak } from '@kinship/dunbar';
-import { type Flower, flowerOf, type Season, type Stage } from '@kinship/garden';
+import { type Flower, flowerOf, type PlantVisual, type Season, type Stage } from '@kinship/garden';
+import { today, upcomingBirthday, when } from '../contacts/occasions';
 import type { Person } from '../journal/journal';
 import { isSameDay } from '../journal/journal';
 import { interactions } from '../journal/setup';
@@ -12,6 +13,14 @@ export interface Plant {
   season: Season;
   /** Its clock is stopped, by "Not now" or by a break for its label. */
   mulched: boolean;
+  /** Marked as never fading (evergreen). */
+  evergreen: boolean;
+  /** When their birthday is ("today", "tomorrow", "Thursday") if within the next week. */
+  birthday: string | undefined;
+}
+
+export function toPlantVisual(plant: Plant): PlantVisual {
+  return { flower: plant.flower, stage: plant.stage, season: plant.season, mulched: plant.mulched, birthday: plant.birthday !== undefined };
 }
 
 /** Days you talked on, not talks, so a flurry of messages is one day. */
@@ -24,16 +33,23 @@ export function daysTalked(p: Pick<Person, 'talks'>): number {
 }
 
 /** The plant for someone in the rings, or nothing for anyone outside them. */
-export function plantOf(p: Pick<Person, 'ring' | 'talks' | 'score' | 'grounds' | 'snoozed'>, now: number): Plant | undefined {
+export function plantOf(
+  p: Pick<Person, 'contact' | 'ring' | 'talks' | 'score' | 'grounds' | 'snoozed' | 'evergreen'>,
+  now: number,
+  locale?: string,
+): Plant | undefined {
   if (p.ring === 'dormant') return undefined;
   const days = daysTalked(p);
   const stage = STAGE_DAYS.find(([, least]) => days >= least)?.[0] ?? 1;
+  const bday = upcomingBirthday(p.contact, today(new Date(now)));
   return {
     flower: flowerOf(p.grounds[0]?.flower),
     stage,
-    // A new plant has nothing to have gone quiet from.
-    season: stage === 1 ? 'green' : p.score?.resting ? 'rest' : p.score?.drifting ? 'green' : 'bloom',
-    mulched: p.snoozed || isOnBreak(p.grounds[0], now),
+    // A new plant has nothing to have gone quiet from; an evergreen one always stays in bloom once it has flowered.
+    season: stage === 1 ? 'green' : p.evergreen ? 'bloom' : p.score?.resting ? 'rest' : p.score?.drifting ? 'green' : 'bloom',
+    mulched: !p.evergreen && (p.snoozed || isOnBreak(p.grounds[0], now)),
+    evergreen: p.evergreen,
+    birthday: bday ? when(bday, locale) : undefined,
   };
 }
 
@@ -42,5 +58,6 @@ const SEASON_WORDS: Record<Season, string> = { bloom: 'in bloom', green: 'green 
 
 /** The plant in words, since nothing should be shown by color or shape alone. */
 export function describePlant(p: Plant): string {
-  return [STAGE_WORDS[p.stage], p.stage === 1 ? undefined : SEASON_WORDS[p.season], p.mulched ? 'on a break' : undefined].filter(Boolean).join(', ');
+  const state = p.evergreen ? (p.stage === 1 ? 'never fades' : 'always in bloom') : p.stage === 1 ? undefined : SEASON_WORDS[p.season];
+  return [STAGE_WORDS[p.stage], state, p.mulched ? 'on a break' : undefined, p.birthday ? `birthday ${p.birthday}` : undefined].filter(Boolean).join(', ');
 }

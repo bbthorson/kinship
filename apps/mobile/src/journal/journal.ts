@@ -2,7 +2,7 @@ import type { LinkedAccount, VaultContact, VaultGround } from '@kinship/core';
 import { checkPromotion, DAY_MS, type DunbarEvent, foldRelationships, type InteractionKind, type Relationship, type Ring, type Score, sortedByTid, suggestFrom, type Suggestion } from '@kinship/dunbar';
 import type { ContactSummary } from '../contacts/model';
 import { afterMerge, groupBy, type Matches, matchPeople } from './match';
-import { algorithm, interactions, NOT_NOW_DAYS, suggester } from './setup';
+import { algorithm, interactions, NOT_NOW_DAYS, RING_RHYTHMS, suggester } from './setup';
 
 export type Talk = Extract<DunbarEvent, { type: 'interaction' }>;
 
@@ -18,12 +18,32 @@ export interface Person {
   since: number;
   /** Set by "Not now", until it's over. */
   snoozed: boolean;
+  /** Never fades and never suggested, from `evergreen_set`. */
+  evergreen: boolean;
+  /** This person's own usual gap in days, from `half_life_set`, overriding label and ring. */
+  rhythmDays: number | undefined;
   lastTalkedAt: number | undefined;
   next: string | undefined;
   account: LinkedAccount | undefined;
   messageWith: string | undefined;
   /** Newest first. */
   talks: Talk[];
+}
+
+export type EffectiveRhythm =
+  | { kind: 'evergreen' }
+  | { kind: 'person'; days: number }
+  | { kind: 'ground'; days: number; groundName: string }
+  | { kind: 'ring'; days: number; ring: Exclude<Ring, 'dormant'> };
+
+/** Which rhythm governs this person, matching the cadence algorithm's precedence. */
+export function effectiveRhythm(p: Pick<Person, 'ring' | 'evergreen' | 'rhythmDays' | 'grounds'>): EffectiveRhythm | undefined {
+  if (p.ring === 'dormant') return undefined;
+  if (p.evergreen) return { kind: 'evergreen' };
+  if (p.rhythmDays !== undefined) return { kind: 'person', days: p.rhythmDays };
+  const main = p.grounds[0];
+  if (main?.rhythmDays !== undefined) return { kind: 'ground', days: main.rhythmDays, groundName: main.name };
+  return { kind: 'ring', days: RING_RHYTHMS[p.ring], ring: p.ring };
 }
 
 export interface Journal {
@@ -80,6 +100,8 @@ export function buildJournal(people: readonly VaultContact[], stored: readonly D
       score: scores.get(id),
       since: r?.firstSeenAt ?? now,
       snoozed: r?.snoozedUntil != null && now < r.snoozedUntil,
+      evergreen: r?.evergreen ?? false,
+      rhythmDays: r?.customHalfLifeDays ?? undefined,
       lastTalkedAt: r?.lastInteractionAt ?? undefined,
       // Contacts merged on the phone share these. The newest one wins.
       next: records.get(id)?.find((p) => p.next)?.next,
@@ -123,6 +145,22 @@ export function planTalk(rels: ReadonlyMap<string, Relationship>, contactId: str
 
 export function planSnooze(contactId: string, now: number): EventDraft[] {
   return [{ type: 'snooze', days: NOT_NOW_DAYS, contactId, at: now }];
+}
+
+export function planRhythm(rels: ReadonlyMap<string, Relationship>, contactId: string, days: number | null, now: number): EventDraft[] {
+  const r = rels.get(contactId);
+  const clearEvergreen = r?.evergreen === true;
+  const changeDays = (r?.customHalfLifeDays ?? null) !== days;
+  if (!clearEvergreen && !changeDays) return [];
+  const events: EventDraft[] = [...introduce(rels, contactId, now)];
+  if (clearEvergreen) events.push({ type: 'evergreen_set', evergreen: false, contactId, at: now });
+  if (changeDays) events.push({ type: 'half_life_set', days, contactId, at: now });
+  return events;
+}
+
+export function planEvergreen(rels: ReadonlyMap<string, Relationship>, contactId: string, evergreen: boolean, now: number): EventDraft[] {
+  if ((rels.get(contactId)?.evergreen ?? false) === evergreen) return [];
+  return [...introduce(rels, contactId, now), { type: 'evergreen_set', evergreen, contactId, at: now }];
 }
 
 export type RingPlan = { ok: true; events: EventDraft[] } | { ok: false; reason: 'full' };

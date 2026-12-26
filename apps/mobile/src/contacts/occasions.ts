@@ -69,6 +69,11 @@ export function pickFeatured(occasions: readonly Occasion[]): Occasion | undefin
   return occasions.find((o) => o.contact.isFavourite && o.days <= SOON_DAYS) ?? occasions[0];
 }
 
+/** This contact's birthday if it's within the next week (0–6 days), or undefined. */
+export function upcomingBirthday(contact: ContactSummary, from: Day): Occasion | undefined {
+  return upcoming([contact], from).find((o) => o.kind === 'birthday' && o.days < 7);
+}
+
 export const firstName = (c: ContactSummary): string => c.givenName ?? c.displayName;
 
 /** "today", "tomorrow", "Thursday", then "March 9". */
