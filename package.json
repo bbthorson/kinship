@@ -13,11 +13,19 @@
   "scripts": {
     "test": "vitest run",
     "typecheck": "npm run typecheck --workspaces --if-present",
-    "dev:broker": "npm run dev -w @kinship/broker"
+    "dev:broker": "npm run dev -w @kinship/broker",
+    "dev:site": "npm run dev -w @kinship/site"
   },
   "devDependencies": {
     "typescript": "^6.0.3",
     "vitest": "^4.1.11"
   },
-  "packageManager": "npm@12.2.1"
+  "packageManager": "npm@12.2.1",
+  "overrides": {
+    "react": "19.3.0",
+    "react-dom": "19.3.0",
+    "react-native-gesture-handler": "~3.3.0",
+    "react-native-reanimated": "4.7.1",
+    "react-native-worklets": "0.13.3"
+  }
 }

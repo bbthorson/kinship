@@ -30,6 +30,11 @@ to these spaces and the PDS never asks about the issuer.
 Revoking also stops that person redeeming any earlier auto link that includes a revoked space. A link made
 afterwards works, since the issuer chose to share again, and a manual link still asks the issuer.
 
+- **Listing access** uses `GET /api/v1/allowlist` (`app.kinship.broker.listAllowlist`), scoped to the
+  authenticated issuer. Optional `space` and `did` query parameters filter the list; results are
+  ordered by `(spaceRef, did)` and cursor-paginated up to 100 entries per page (matching
+  `com.atproto.memberspace.putMembers`).
+
 All channel and context spaces use this one policy, because a space can belong to an auto and a manual
 bundle at once.
 
@@ -52,5 +57,5 @@ can switch a space to `memberspace` and add its members, and existing links keep
 
 ## Still open
 
-- The phone has no way to list who is on the allowlist. It needs one for a "who can see this" screen,
-  and to move to member spaces.
+- Listing the allowlist (`GET /api/v1/allowlist`) is built in the broker; the phone still needs the
+  "who can see this" screen and the `memberspace` migration flow once it talks to Spaces.

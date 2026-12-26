@@ -1,6 +1,6 @@
 # 0001: Relationship scoring is a replaceable algorithm
 
-Status: accepted (2026-11-19).
+Status: accepted (2026-11-19). Decision 0006 extends the idea to interaction types and suggestions.
 
 The PRD's decay and impulse formulas are one opinion about relationships, not a fact about them.
 Following Bluesky's custom feeds, the scoring is a choice the user makes, not something built
@@ -26,7 +26,7 @@ has a default, and `create(params)`. The resulting algorithm is a pure, determin
 `fold(events, { now, from? })` returning a `Score` (0–100, plus `drifting`) per contact and an
 opaque snapshot for incremental refolds.
 
-The user's choice is an `AlgorithmPreference { algorithmId, params }`, stored sealed in the vault,
+The user's choice is a `Choice { id, params }` (`replaceable.ts`), stored sealed in the vault,
 so it follows them across devices. A device that doesn't know the id (it was chosen on a newer
 build) falls back to the default instead of failing. Invalid params also fall back, and report why.
 

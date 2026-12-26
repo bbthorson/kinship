@@ -1,0 +1,8 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+  <!-- Lets Kinship see which apps keep contacts on the phone, and whether they accept changes. -->
+  <queries>
+    <intent>
+      <action android:name="android.content.SyncAdapter" />
+    </intent>
+  </queries>
+</manifest>

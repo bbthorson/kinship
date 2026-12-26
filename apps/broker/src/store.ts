@@ -1,4 +1,4 @@
-import type { Invite, SealedVcf, SpaceChange } from '@kinship/core';
+import type { AllowlistCursor, AllowlistEntry, Invite, SealedVcf, SpaceChange } from '@kinship/core';
 
 export interface PendingRequest {
   id: string;
@@ -18,6 +18,15 @@ export interface Watch {
   deviceId: string;
 }
 
+export interface AllowlistQuery {
+  spaceRef?: string;
+  did?: string;
+  after?: AllowlistCursor;
+  limit: number;
+}
+
+const codeUnitCmp = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
+
 /**
  * Persistence port. `consumeInvite` MUST be atomic: a 1-use code redeemed by
  * two phones at once yields exactly one success (PRD § 3.1).
@@ -33,6 +42,8 @@ export interface BrokerStore {
   /** Whether the issuer revoked any of these spaces from `did` at or after `since`. */
   revokedSince(issuerDid: string, spaceRefs: string[], did: string, since: number): Promise<boolean>;
   isAllowed(issuerDid: string, spaceRef: string, did: string): Promise<boolean>;
+  /** Returns active allowlist entries for `issuerDid`, ordered deterministically by `(spaceRef ASC, did ASC)`. */
+  listAllowlist(issuerDid: string, query: AllowlistQuery): Promise<AllowlistEntry[]>;
   putPending(req: PendingRequest): Promise<void>;
   getPending(id: string): Promise<PendingRequest | null>;
   listPending(issuerDid: string): Promise<PendingRequest[]>;
@@ -53,7 +64,7 @@ export interface BrokerStore {
 
 export class MemoryStore implements BrokerStore {
   private invites = new Map<string, Invite>();
-  private allowed = new Set<string>();
+  private allowed = new Map<string, { issuerDid: string; spaceRef: string; did: string; grantedAt: number }>();
   private revoked = new Map<string, number>();
   private pending = new Map<string, PendingRequest>();
   private vcfs = new Map<string, SealedVcf>();
@@ -68,7 +79,12 @@ export class MemoryStore implements BrokerStore {
     inv.uses++;
     return { ...inv };
   }
-  async allow(i: string, refs: string[], d: string) { for (const r of refs) this.allowed.add(this.key(i, r, d)); }
+  async allow(i: string, refs: string[], d: string, now: number) {
+    for (const r of refs) {
+      const k = this.key(i, r, d);
+      if (!this.allowed.has(k)) this.allowed.set(k, { issuerDid: i, spaceRef: r, did: d, grantedAt: now });
+    }
+  }
   async disallow(i: string, refs: string[], d: string, now: number) {
     for (const r of refs) {
       this.allowed.delete(this.key(i, r, d));
@@ -80,6 +96,24 @@ export class MemoryStore implements BrokerStore {
     return refs.some((r) => (this.revoked.get(this.key(i, r, d)) ?? -1) >= since);
   }
   async isAllowed(i: string, r: string, d: string) { return this.allowed.has(this.key(i, r, d)); }
+  async listAllowlist(issuerDid: string, query: AllowlistQuery): Promise<AllowlistEntry[]> {
+    if (query.limit <= 0) return [];
+    const { spaceRef, did, after } = query;
+    return [...this.allowed.values()]
+      .filter((e) => {
+        if (e.issuerDid !== issuerDid) return false;
+        if (spaceRef !== undefined && e.spaceRef !== spaceRef) return false;
+        if (did !== undefined && e.did !== did) return false;
+        if (after) {
+          const spaceCmp = codeUnitCmp(e.spaceRef, after.spaceRef);
+          if (spaceCmp < 0 || (spaceCmp === 0 && codeUnitCmp(e.did, after.did) <= 0)) return false;
+        }
+        return true;
+      })
+      .sort((a, b) => codeUnitCmp(a.spaceRef, b.spaceRef) || codeUnitCmp(a.did, b.did))
+      .slice(0, query.limit)
+      .map((e) => ({ spaceRef: e.spaceRef, did: e.did, grantedAt: e.grantedAt }));
+  }
   async putPending(req: PendingRequest) { this.pending.set(req.id, { ...req }); }
   async getPending(id: string) { return this.pending.get(id) ?? null; }
   async listPending(i: string) { return [...this.pending.values()].filter((p) => p.issuerDid === i && p.status === 'pending'); }

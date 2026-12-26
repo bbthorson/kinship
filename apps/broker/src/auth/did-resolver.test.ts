@@ -39,6 +39,12 @@ describe('createHttpDidResolver', () => {
     expect(fetchMock.mock.calls[0]?.[0]).toBe('https://alice.example/.well-known/did.json');
   });
 
+  it('refuses redirects in a way Workers support', async () => {
+    const fetchMock = vi.fn<typeof fetch>(async () => new Response(null, { status: 302, headers: { location: 'https://elsewhere.example' } }));
+    expect(await createHttpDidResolver({ fetch: fetchMock }).signingKey(DID)).toBeNull();
+    expect(fetchMock.mock.calls[0]?.[1]?.redirect).toBe('manual'); // 'error' throws there
+  });
+
   it.each(['did:web:alice.example:path', 'did:web:localhost%3A8080', 'did:key:z123', 'did:plc:SHORT'])('refuses %s without fetching', async (did) => {
     const fetchMock = mockFetch({});
     expect(await createHttpDidResolver({ fetch: fetchMock }).signingKey(did)).toBeNull();

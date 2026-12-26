@@ -1,6 +1,9 @@
-import { type Invite, InviteSchema, MAX_INVITE_TTL_S, type SealedVcf, SealedVcfSchema, type SpaceChange, SpaceChangeSchema } from '@kinship/core';
+import {
+  type AllowlistEntry, AllowlistEntrySchema, type Invite, InviteSchema, MAX_INVITE_TTL_S,
+  type SealedVcf, SealedVcfSchema, type SpaceChange, SpaceChangeSchema,
+} from '@kinship/core';
 import { z } from 'zod';
-import type { BrokerStore, PendingRequest, Watch } from './store';
+import type { AllowlistQuery, BrokerStore, PendingRequest, Watch } from './store';
 
 const InviteRow = z.object({
   issuer_did: z.string(),
@@ -26,6 +29,7 @@ const PendingRow = z.object({
 
 const WatchRow = z.object({ token_hash: z.string(), space_ref: z.string(), recipient_did: z.string(), device_id: z.string() });
 const ChangeRow = z.object({ space_ref: z.string(), changed_at: z.number() });
+const AllowlistRow = z.object({ space_ref: z.string(), allowed_did: z.string(), granted_at: z.number() });
 
 const refs = (s: string) => z.array(z.string()).parse(JSON.parse(s));
 
@@ -132,6 +136,49 @@ export class D1Store implements BrokerStore {
       .bind(i, r, d)
       .first();
     return row !== null;
+  }
+
+  async listAllowlist(issuerDid: string, query: AllowlistQuery): Promise<AllowlistEntry[]> {
+    if (query.limit <= 0) return [];
+    const { spaceRef, did, after } = query;
+    const clauses: string[] = ['issuer_did = ?'];
+    const params: unknown[] = [issuerDid];
+
+    if (spaceRef !== undefined && did !== undefined) {
+      if (after && (spaceRef < after.spaceRef || (spaceRef === after.spaceRef && did <= after.did))) return [];
+      clauses.push('space_ref = ?', 'allowed_did = ?');
+      params.push(spaceRef, did);
+    } else if (spaceRef !== undefined) {
+      if (after && spaceRef < after.spaceRef) return [];
+      clauses.push('space_ref = ?');
+      params.push(spaceRef);
+      if (after && spaceRef === after.spaceRef) {
+        clauses.push('allowed_did > ?');
+        params.push(after.did);
+      }
+    } else if (did !== undefined) {
+      clauses.push('allowed_did = ?');
+      params.push(did);
+      if (after) {
+        clauses.push(did <= after.did ? 'space_ref > ?' : 'space_ref >= ?');
+        params.push(after.spaceRef);
+      }
+    } else if (after) {
+      clauses.push('(space_ref, allowed_did) > (?, ?)');
+      params.push(after.spaceRef, after.did);
+    }
+
+    params.push(query.limit);
+    const { results } = await this.db
+      .prepare(
+        `SELECT space_ref, allowed_did, granted_at FROM allowlist WHERE ${clauses.join(' AND ')} ORDER BY space_ref ASC, allowed_did ASC LIMIT ?`,
+      )
+      .bind(...params)
+      .all();
+    return results.map((row) => {
+      const r = AllowlistRow.parse(row);
+      return AllowlistEntrySchema.parse({ spaceRef: r.space_ref, did: r.allowed_did, grantedAt: r.granted_at });
+    });
   }
 
   async putPending(p: PendingRequest) {

@@ -20,6 +20,17 @@ describe('checkPromotion', () => {
     expect(checkPromotion(rels, 'x', 'support', 's0')).toEqual({ ok: true, repot: { contactId: 's0', to: 'sympathy' } });
   });
 
+  it('passes over a full ring, so no cap is ever exceeded', () => {
+    const full = foldRelationships([
+      ...Array.from({ length: 5 }, (_, i) => ev({ type: 'tier_set', ring: 'support', at: T0 }, `s${i}`)),
+      ...Array.from({ length: 15 }, (_, i) => ev({ type: 'tier_set', ring: 'sympathy', at: T0 }, `m${i}`)),
+      ev({ type: 'tier_set', ring: 'dormant', at: T0 }, 'new'),
+    ]);
+    expect(checkPromotion(full, 'new', 'support', 's0')).toEqual({ ok: true, repot: { contactId: 's0', to: 'affinity' } });
+    // m0's move up leaves a place behind.
+    expect(checkPromotion(full, 'm0', 'support', 's0')).toEqual({ ok: true, repot: { contactId: 's0', to: 'sympathy' } });
+  });
+
   it('rejects a repot target outside the ring', () => {
     expect(checkPromotion(rels, 'x', 'support', 'x')).toEqual({ ok: false, reason: 'repot_not_in_ring' });
   });
@@ -43,7 +54,7 @@ describe('gardenWalk', () => {
   });
 
   it('never surfaces an ineligible contact, even if an algorithm says it drifts', () => {
-    const scores = new Map(['inner', 'outer', 'gone', 'ever'].map((id) => [id, { score: 0, drifting: true }]));
+    const scores = new Map(['inner', 'outer', 'gone', 'ever'].map((id) => [id, { score: 0, drifting: true, resting: false }]));
     expect(gardenWalk(rels, scores, now).map((i) => i.relationship.contactId)).toEqual(['inner', 'outer']);
   });
 });

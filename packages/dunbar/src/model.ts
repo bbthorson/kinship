@@ -1,3 +1,5 @@
+import { z } from 'zod';
+
 /**
  * The Dunbar event log and the structure every scoring algorithm shares.
  *
@@ -24,30 +26,40 @@ export const RING_CAPS: Record<Ring, number> = {
   dormant: Number.POSITIVE_INFINITY,
 };
 
-export const INTERACTION_KINDS = ['in_person', 'call_long', 'dm_thread', 'atproto_reply', 'atproto_like'] as const;
-/** `call_long` is a call over 10 minutes; `atproto_like` also covers reposts. */
-export type InteractionKind = (typeof INTERACTION_KINDS)[number];
+/** The id of an interaction type (`interactions.ts`). Open, so the log keeps kinds this build doesn't know. */
+export const InteractionKindSchema = z.string().regex(/^[a-zA-Z][a-zA-Z0-9_.-]{0,99}$/);
+export type InteractionKind = z.infer<typeof InteractionKindSchema>;
 
 export const DEFAULT_MULCH_DAYS = 30;
 export const DAY_MS = 86_400_000;
 export const WEEK_MS = 7 * DAY_MS;
 
-interface EventBase {
+const eventBase = {
   /** atproto TID — the record key. Sorts lexicographically in time order. */
-  tid: string;
-  contactId: string;
+  tid: z.string(),
+  contactId: z.string(),
   /** Wall-clock ms of the event itself (an interaction can be logged late). */
-  at: number;
-}
+  at: z.number().int(),
+};
 
-export type DunbarEvent =
-  | (EventBase & { type: 'interaction'; kind: InteractionKind })
-  | (EventBase & { type: 'tier_set'; ring: Ring })
-  | (EventBase & { type: 'snooze'; days?: number })
-  | (EventBase & { type: 'prune' })
-  | (EventBase & { type: 'evergreen_set'; evergreen: boolean })
+/** Plaintext of `app.kinship.dunbar.event`. Always sealed before it leaves the device. */
+export const DunbarEventSchema = z.discriminatedUnion('type', [
+  z.object({ ...eventBase, type: z.literal('interaction'), kind: InteractionKindSchema }),
+  z.object({ ...eventBase, type: z.literal('tier_set'), ring: z.enum(RINGS) }),
+  z.object({ ...eventBase, type: z.literal('snooze'), days: z.number().positive().optional() }),
+  z.object({ ...eventBase, type: z.literal('prune') }),
+  z.object({ ...eventBase, type: z.literal('evergreen_set'), evergreen: z.boolean() }),
   /** The user's "how often should I see them" hint. Each algorithm reads it its own way. */
-  | (EventBase & { type: 'half_life_set'; days: number | null });
+  z.object({ ...eventBase, type: z.literal('half_life_set'), days: z.number().positive().nullable() }),
+]);
+export type DunbarEvent = z.infer<typeof DunbarEventSchema>;
+
+/**
+ * Any event with a valid envelope, whatever its type. Folding skips types this
+ * build doesn't know, but storage and backups must keep them.
+ */
+export const StoredEventSchema = z.looseObject({ ...eventBase, type: z.string() });
+export type StoredEvent = z.infer<typeof StoredEventSchema>;
 
 export function byTid(a: DunbarEvent, b: DunbarEvent): number {
   return a.tid < b.tid ? -1 : a.tid > b.tid ? 1 : 0;

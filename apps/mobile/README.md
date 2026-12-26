@@ -1,23 +1,47 @@
-# Mobile client
+# Kinship for Android
 
-There is no separate Kinship app. **Kinship replaces Vox Pop's contact management**, and its
-client is Vox Pop's `apps/mobile` (Expo + op-sqlite), which adopts the packages here:
+A contacts app for the contacts already on your phone (decision 0004). Browse, search, call, message, email and
+map them, add or edit them (decision 0011), and merge duplicates (0012). Kinship adds rings, a log of when you last talked and what to
+ask next time, kept encrypted on the phone with a backup file (decision 0005). It asks for permission to read
+and change contacts, and changes them only when you save an edit or tap Merge. Contacts are never uploaded. The app talks to
+the internet only for the optional Bluesky sign-in and account look-ups (decision 0007), including whether a
+linked person takes messages on Germ.
 
-| From here | Replaces in Vox Pop's `apps/mobile` |
-|---|---|
-| `@kinship/dunbar` (rings, garden walk, algorithm catalogue) | the CRM's score / cadence / lifecycle |
-| Sealed vault records (`app.kinship.vault.contact`) | CRM notes, tags and labels held by the BFF (`/api/v1/people/*`, `crm_enrichment_mirror`) |
-| Channel/context spaces + the broker | nothing yet: contacts are device-only today |
-| Shadow contacts (`sourceOfTruth = 'native'`) | the existing `expo-contacts` import |
+```bash
+npm run android -w @kinship/mobile   # needs the Android SDK and a phone or emulator
+npm run bundle -w @kinship/mobile    # JavaScript only, as CI does
+```
 
-## Migration, in outline
+`expo-contacts` is native code, so use a build made with `npm run android`, not Expo Go. The `android/` folder is
+generated from `app.json`; don't edit it.
 
-1. **Packages first.** Vox Pop's mobile app depends on `@kinship/dunbar` and runs it alongside the
-   current CRM, read-only, to compare garden-walk output with today's scores.
-2. **Vault.** Generate the vault key on device and seal existing CRM notes into
-   `app.kinship.vault.contact`. Then stop writing them to the BFF and delete the server copy. This is
-   the step that moves private notes off Vox Pop's servers.
-3. **Spaces.** Channel/context spaces, bundles and the broker (Phase 2). See below.
+To get an installable APK without the Android SDK, build it on Expo's servers (this uploads the code):
+`npx eas-cli build --platform android --profile preview`, from this folder. After any `eas` command, check
+that it didn't change `app.json`.
+
+- `src/contacts/`: reading, validating, searching, grouping and editing. `form.ts` decides what a save writes, and `merge.ts` which contacts look like one person. Only
+  `native.ts` (reading), `writer.ts` (changing), `permission.ts` and `provider.tsx` touch the phone, so the rest is
+  tested without one.
+- `modules/contact-store/`: the Android code that saves. Its tests need an emulator **without real contacts**:
+  `./gradlew :contact-store:connectedDebugAndroidTest`, from the generated `android/` folder.
+- `src/journal/`: what Kinship itself stores. `journal.ts` (rings, talks, suggestions), `match.ts` (finding
+  people again) and `store.ts` (SQL) are tested without a phone; `db.ts`, `backup-file.ts` and `provider.tsx`
+  touch it.
+- `src/journal/setup.ts`: what can be logged, ring names, and who gets suggested, how often and how. Start here to
+  change how Kinship behaves (decision 0006).
+- `src/accounts/`: signing in, looking up accounts and pairing them with contacts. `api.ts`, `pair.ts` and
+  `sources.ts` are tested without a phone; `oauth.ts` and `provider.tsx` touch it.
+- `src/messaging/`: which app Message opens. Add one in `channels.ts` (decision 0008).
+- `src/ui/welcome.tsx`: the first run (decision 0009). It shows until the `welcomed` setting is saved, and never to
+  someone who already has saved people. The splash is `assets/splash.svg`; export it to `splash.png` after a change.
+- `src/app/`: home (the next birthdays and other dates, favorites, who to say hello to), everyone (search and
+  A–Z), a contact, Bluesky accounts, and backup. `src/ui/`: shared pieces.
+
+`expo-contacts` fails a whole request if one contact has a date in an unusual format. So dates are always read
+separately, through `read-around.ts`, which skips only the contacts responsible.
+
+React and a few native libraries are pinned by `overrides` in the root `package.json` to the versions Expo
+expects. Update them together with `expo`.
 
 ## Talking to spaces
 
@@ -31,8 +55,17 @@ Use `@atproto/lex-space`; none of this is built yet.
   `POST /api/v1/changes/ack` with the items exactly as listed.
 - **Revoke** with `POST /api/v1/revocations`. No PDS call is needed. The other person can keep reading for
   about 10 minutes, so don't say "immediately".
+- **List who has access** with `GET /api/v1/allowlist` (optional `space` / `did` filter, paginated in
+  pages of up to 100 via `cursor`) for a "who can see this" screen and migrating a space to `memberspace`.
 - **`SpaceNotFound`** on a contact's space means it was revoked or deleted: stop updating that contact.
 
-The packages stay free of React Native and op-sqlite imports, so they can be used inside Vox
-Pop's repo or anywhere else. Where this code finally lives (this repo, or folded into Vox Pop) is
-open, with the naming question in `docs/open-questions.md`.
+## Adopting the packages in Vox Pop
+
+Still possible, no longer first:
+
+| From here | Replaces in Vox Pop's `apps/mobile` |
+|---|---|
+| `@kinship/dunbar` (rings, garden walk, algorithm catalogue) | the CRM's score / cadence / lifecycle |
+| Sealed vault records (`app.kinship.vault.contact`) | CRM notes, tags and labels held by the BFF (`/api/v1/people/*`, `crm_enrichment_mirror`) |
+| Channel/context spaces + the broker | nothing yet: contacts are device-only today |
+| Shadow contacts (`sourceOfTruth = 'native'`) | the existing `expo-contacts` import |
