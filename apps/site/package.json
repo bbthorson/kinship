@@ -9,9 +9,11 @@
     "typecheck": "tsc -p .",
     "types": "wrangler types",
     "db:migrate:local": "wrangler d1 migrations apply kinship-site-waitlist --local",
-    "db:migrate:remote": "wrangler d1 migrations apply kinship-site-waitlist --remote"
+    "db:migrate:remote": "wrangler d1 migrations apply kinship-site-waitlist --remote",
+    "generate:og": "node scripts/generate-og.mjs"
   },
   "dependencies": {
+    "@kinship/garden": "*",
     "zod": "^4.0.0"
   },
   "devDependencies": {

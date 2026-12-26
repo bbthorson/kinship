@@ -1,4 +1,4 @@
-/** The app's mark: one petal for each person in the innermost ring. `assets/splash.svg` is the same drawing. */
+/** The app's mark: one petal for each person in the innermost ring. `apps/mobile/assets/splash.svg` is the same drawing. */
 export const BLOOM = {
   box: 200,
   petal: { cx: 100, cy: 54, rx: 27, ry: 42 },

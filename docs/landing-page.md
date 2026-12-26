@@ -1,7 +1,7 @@
 # Landing page copy
 
-Status: draft (2026-12-26). The design is mocked up, but **this isn't live**: `kinship.voxpop.audio` still shows only
-the sign-in page. Brand and voice are in [`brand.md`](brand.md).
+Status: live preview (2026-12-26). Built in `apps/site` and deployed at `kinship.voxpop.audio` with `noindex`
+until the name and research review below are settled. Brand and voice are in [`brand.md`](brand.md).
 
 Numbers in brackets point to the references.
 
@@ -112,7 +112,7 @@ messaging app you already use, and gets out of the way.
 
 - **Read references 1, 2, 5 and 6 in full.** Only 3 and 4 have been. Reading those two changed what the page says.
 - **Settle the name**, and keep the page out of search engines until then.
-- **Write a privacy policy** and link it. `/privacy` doesn't exist yet.
+- **Finalize the privacy policy.** Draft privacy notes are live at `/privacy`; review and add a direct removal email (`CONTACT_EMAIL` in `apps/site/wrangler.jsonc`) before launch.
 - **Check every claim about the app** against the version people can install.
 - **Decide on one more experiment from reference 4:** after three minutes messaging current friends, 53% wrote to an old
   friend, against 31% after browsing social media (194 people).

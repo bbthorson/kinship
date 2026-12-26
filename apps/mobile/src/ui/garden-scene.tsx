@@ -1,8 +1,8 @@
 import { useMemo } from 'react';
 import { Pressable, useWindowDimensions, View } from 'react-native';
 import Svg, { Ellipse, Path, Rect } from 'react-native-svg';
+import { drawBird, drawPlant } from '@kinship/garden';
 import { firstName } from '../contacts/occasions';
-import { drawBird, drawPlant } from '../garden/draw';
 import { layOut, NO_BACK_TOP, NO_FRONT_HEIGHT, SCENE } from '../garden/layout';
 import { describePlant, plantOf } from '../garden/plant';
 import type { Person } from '../journal/journal';

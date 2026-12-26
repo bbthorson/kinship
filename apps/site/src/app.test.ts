@@ -1,12 +1,13 @@
 import { describe, expect, it } from 'vitest';
-import { createSiteHandler } from './app';
+import { computeAssetVersion, createSiteHandler } from './app';
+import { resolveSiteConfig } from './config';
 import metadata from './oauth-client-metadata.json';
 import { WAITLIST_SUCCESS_MESSAGE } from './pages';
 import { MemoryWaitlistStore } from './waitlist';
 
 const oauthMetadataRaw = JSON.stringify(metadata);
 
-function makeSite(nowMs = 1_766_754_000_000) {
+function makeSite(opts: { nowMs?: number; config?: ReturnType<typeof resolveSiteConfig>; includeOg?: boolean } = {}) {
   const waitlist = new MemoryWaitlistStore();
   const handle = createSiteHandler({
     waitlist,
@@ -16,24 +17,28 @@ function makeSite(nowMs = 1_766_754_000_000) {
       literataItalic: new Uint8Array([0x77, 0x4f, 0x46, 0x32, 0x02]),
       figtreeNormal: new Uint8Array([0x77, 0x4f, 0x46, 0x32, 0x03]),
     },
-    assetVersion: 'test',
-    now: () => nowMs,
+    ogImage: opts.includeOg === false ? undefined : new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
+    config: opts.config,
+    now: () => opts.nowMs ?? 1_766_754_000_000,
   });
   return { handle, waitlist };
 }
 
 describe('kinship-site', () => {
-  it('serves the landing page with brand copy, research figures, botanical SVGs, and noindex', async () => {
+  it('serves the landing page with brand copy, research figures, botanical SVGs, OG image, noindex, and no-transform', async () => {
     const { handle } = makeSite();
     const res = await handle(new Request('https://kinship.voxpop.audio/'));
     expect(res.status).toBe(200);
     expect(res.headers.get('content-type')).toContain('text/html');
     expect(res.headers.get('x-robots-tag')).toBe('noindex');
+    expect(res.headers.get('cache-control')).toContain('no-transform');
     expect(res.headers.get('content-security-policy')).toContain("style-src 'self'");
     expect(res.headers.get('content-security-policy')).not.toContain('unsafe-inline');
 
     const html = await res.text();
     expect(html).toContain('<meta name="robots" content="noindex">');
+    expect(html).toContain('property="og:image" content="https://kinship.voxpop.audio/og-image.png?v=');
+    expect(html).toContain('name="twitter:card" content="summary_large_image"');
     expect(html).toContain('Friendship, studied and put into practice');
     expect(html).toContain('Plate 1.');
     expect(html).toContain('data-callout="a"');
@@ -46,7 +51,6 @@ describe('kinship-site', () => {
     expect(html).toContain('Talked lately');
     expect(html).toContain('A while ago');
     expect(html).toContain('Long quiet');
-    expect(html).toContain('We hold back, and it&#39;s more welcome than we think'.replace('&#39;', "'"));
     expect(html).toContain('28% sent it');
     expect(html).toContain('37% sent it');
     expect(html).toContain("A contacts app you're meant to put down");
@@ -61,24 +65,67 @@ describe('kinship-site', () => {
     expect(html).toContain('https://doi.org/10.1038/s44271-024-00075-8');
     expect(html).toContain('https://doi.org/10.1037/pspi0000402');
     expect(html).toContain('https://doi.org/10.1098/rsbl.2021.0158');
-    // Ensure no inline style attributes violate style-src 'self'.
     expect(html).not.toContain(' style="');
-    // Voice check: no unbuilt Spaces claims or forbidden CRM jargon.
     expect(html.toLowerCase()).not.toContain('crm');
     expect(html.toLowerCase()).not.toContain('engagement');
     expect(html.toLowerCase()).not.toContain('relationship management');
   });
 
-  it('serves /privacy with noindex and plain-language data handling notes', async () => {
+  it('respects configurable site URL, repo URL, contact email, and robotsNoIndex toggle', async () => {
+    const config = resolveSiteConfig({
+      SITE_URL: 'https://example.org/',
+      REPO_URL: 'https://github.com/example/fork/',
+      ROBOTS_NOINDEX: 'false',
+      CONTACT_EMAIL: 'privacy@example.org',
+    });
+    const { handle } = makeSite({ config });
+
+    const home = await handle(new Request('https://example.org/'));
+    expect(home.headers.get('x-robots-tag')).toBeNull();
+    const homeHtml = await home.text();
+    expect(homeHtml).not.toContain('<meta name="robots" content="noindex">');
+    expect(homeHtml).toContain('https://github.com/example/fork');
+    expect(homeHtml).toContain('https://example.org/og-image.png');
+
+    const privacy = await handle(new Request('https://example.org/privacy'));
+    const privacyHtml = await privacy.text();
+    expect(privacyHtml).toContain('mailto:privacy@example.org');
+  });
+
+  it('computes a stable hex asset version hash', () => {
+    const h1 = computeAssetVersion('css-a\0js-a');
+    const h2 = computeAssetVersion('css-a\0js-a');
+    const h3 = computeAssetVersion('css-b\0js-a');
+    expect(h1).toMatch(/^[0-9a-f]{8}$/);
+    expect(h1).toBe(h2);
+    expect(h1).not.toBe(h3);
+  });
+
+  it('serves /privacy with noindex, removal instructions, and plain-language data handling notes', async () => {
     const { handle } = makeSite();
     const res = await handle(new Request('https://kinship.voxpop.audio/privacy'));
     expect(res.status).toBe(200);
     expect(res.headers.get('x-robots-tag')).toBe('noindex');
+    expect(res.headers.get('cache-control')).toContain('no-transform');
     const html = await res.text();
     expect(html).toContain('SQLCipher');
     expect(html).toContain('XChaCha20-Poly1305');
     expect(html).toContain('app.bsky.contact.getMatches');
     expect(html).toContain('Cloudflare D1');
+    expect(html).toContain('never post your email address publicly');
+  });
+
+  it('serves /robots.txt and /og-image.png', async () => {
+    const { handle } = makeSite();
+    const robots = await handle(new Request('https://kinship.voxpop.audio/robots.txt'));
+    expect(robots.status).toBe(200);
+    expect(robots.headers.get('content-type')).toContain('text/plain');
+    expect(await robots.text()).toBe('User-agent: *\nAllow: /\n');
+
+    const og = await handle(new Request('https://kinship.voxpop.audio/og-image.png'));
+    expect(og.status).toBe(200);
+    expect(og.headers.get('content-type')).toBe('image/png');
+    expect(new Uint8Array(await og.arrayBuffer()).length).toBeGreaterThan(0);
   });
 
   it('preserves /oauth-client-metadata.json with CORS and HEAD/405 behavior', async () => {
@@ -123,7 +170,7 @@ describe('kinship-site', () => {
   });
 
   it('stores normalized emails via JSON waitlist API and handles duplicates identically', async () => {
-    const { handle, waitlist } = makeSite(12345);
+    const { handle, waitlist } = makeSite({ nowMs: 12345 });
     const first = await handle(
       new Request('https://kinship.voxpop.audio/api/waitlist', {
         method: 'POST',
@@ -185,7 +232,7 @@ describe('kinship-site', () => {
     expect(waitlist.getAll()).toHaveLength(1);
 
     const joinedPage = await handle(new Request('https://kinship.voxpop.audio/?joined=1'));
-    expect(joinedPage.headers.get('cache-control')).toBe('no-store');
+    expect(joinedPage.headers.get('cache-control')).toBe('no-store, no-transform');
     expect(await joinedPage.text()).toContain(WAITLIST_SUCCESS_MESSAGE.replaceAll("'", '&#39;'));
 
     const crossSite = await handle(

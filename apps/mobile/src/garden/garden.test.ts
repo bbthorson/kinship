@@ -1,9 +1,8 @@
 import { DAY_MS, type Ring } from '@kinship/dunbar';
+import { drawPlant, FLOWERS, flowerOf, nextFlower, place, WILDFLOWER } from '@kinship/garden';
 import { describe, expect, it } from 'vitest';
 import { parseSummaries } from '../contacts/model';
 import type { Person, Talk } from '../journal/journal';
-import { drawPlant, place } from './draw';
-import { FLOWERS, flowerOf, nextFlower, WILDFLOWER } from './flowers';
 import { breakUntil, describeGround, monthsFrom } from './labels';
 import { layOut, SCENE } from './layout';
 import { daysTalked, describePlant, type Plant, plantOf, type Season, type Stage } from './plant';

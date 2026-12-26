@@ -1,6 +1,6 @@
+import { DEFAULT_SITE_CONFIG, type SiteConfig } from './config';
 import { renderMarkSvg, renderPlateOneSvg, renderRingsSvg, renderSeasonSpecimenSvg } from './garden-svg';
 
-export const GITHUB_URL = 'https://github.com/bbthorson/kinship';
 export const WAITLIST_SUCCESS_MESSAGE = "You're on the list. We'll send a short note when an Android build is ready.";
 
 function escapeHtml(text: string): string {
@@ -15,28 +15,43 @@ function escapeHtml(text: string): string {
 function renderDocument(opts: {
   title: string;
   description: string;
+  canonicalPath: string;
   assetVersion: string;
   skipTarget: string;
   body: string;
+  config: SiteConfig;
   includeScript?: boolean;
 }): string {
   const v = encodeURIComponent(opts.assetVersion);
+  const { config } = opts;
   const mark = renderMarkSvg(26);
   const footerMark = renderMarkSvg(22);
   const scriptTag = opts.includeScript ? `<script src="/app.js?v=${v}" defer></script>` : '';
+  const robotsTag = config.robotsNoIndex ? '\n  <meta name="robots" content="noindex">' : '';
+  const ogUrl = `${config.siteUrl}${opts.canonicalPath}`;
+  const ogImageUrl = `${config.siteUrl}/og-image.png?v=${v}`;
+  const ogImageAlt = `${config.brandName}: Friendship, studied and put into practice, beside a botanical garden illustration.`;
 
   return `<!DOCTYPE html>
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <meta name="robots" content="noindex">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">${robotsTag}
   <title>${escapeHtml(opts.title)}</title>
   <meta name="description" content="${escapeHtml(opts.description)}">
   <meta property="og:title" content="${escapeHtml(opts.title)}">
   <meta property="og:description" content="${escapeHtml(opts.description)}">
   <meta property="og:type" content="website">
-  <meta property="og:url" content="https://kinship.voxpop.audio/">
+  <meta property="og:url" content="${escapeHtml(ogUrl)}">
+  <meta property="og:image" content="${escapeHtml(ogImageUrl)}">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="${escapeHtml(ogImageAlt)}">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="${escapeHtml(opts.title)}">
+  <meta name="twitter:description" content="${escapeHtml(opts.description)}">
+  <meta name="twitter:image" content="${escapeHtml(ogImageUrl)}">
+  <meta name="twitter:image:alt" content="${escapeHtml(ogImageAlt)}">
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
   <link rel="preload" href="/fonts/literata-latin.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="preload" href="/fonts/figtree-latin.woff2" as="font" type="font/woff2" crossorigin>
@@ -49,14 +64,14 @@ function renderDocument(opts: {
     <div class="container header-inner">
       <a href="/" class="brand-link">
         ${mark}
-        <span class="wordmark">Kinship</span>
+        <span class="wordmark">${escapeHtml(config.brandName)}</span>
       </a>
       <nav class="site-nav" aria-label="Primary">
         <ul>
           <li><a href="/#research">Research</a></li>
           <li><a href="/#the-app">The app</a></li>
           <li><a href="/#waitlist">Early access</a></li>
-          <li><a href="${GITHUB_URL}">GitHub</a></li>
+          <li><a href="${escapeHtml(config.repoUrl)}">GitHub</a></li>
         </ul>
       </nav>
     </div>
@@ -68,11 +83,11 @@ function renderDocument(opts: {
     <div class="container footer-inner">
       <div class="footer-brand">
         ${footerMark}
-        <p><strong>Your contacts, closer.</strong> Kinship is in development for Android.</p>
+        <p><strong>${escapeHtml(config.tagline)}.</strong> ${escapeHtml(config.brandName)} is in development for Android.</p>
       </div>
       <div class="footer-links">
         <a href="/privacy">Privacy</a>
-        <a href="${GITHUB_URL}">GitHub</a>
+        <a href="${escapeHtml(config.repoUrl)}">GitHub</a>
         <a href="/#references">References</a>
       </div>
     </div>
@@ -85,7 +100,9 @@ function cite(n: number): string {
   return `<sup class="cite-ref"><a href="#ref-${n}" aria-label="Reference ${n}">[${n}]</a></sup>`;
 }
 
-export function renderLandingPage(opts: { joined?: boolean; error?: string; assetVersion: string }): string {
+export function renderLandingPage(opts: { joined?: boolean; error?: string; assetVersion: string; config?: SiteConfig }): string {
+  const config = opts.config ?? DEFAULT_SITE_CONFIG;
+  const brand = escapeHtml(config.brandName);
   const statusText = opts.joined ? WAITLIST_SUCCESS_MESSAGE : opts.error ? opts.error : '';
   const statusState = opts.joined ? 'ok' : opts.error ? 'error' : '';
 
@@ -95,7 +112,7 @@ export function renderLandingPage(opts: { joined?: boolean; error?: string; asse
         <div class="hero-copy">
           <p class="hero-eyebrow">${renderMarkSvg(18)}<span>A contacts app, grown gently</span></p>
           <h1 id="main-content" tabindex="-1">Friendship, studied and put into practice</h1>
-          <p class="hero-lead">Plenty of apps are built to keep you scrolling. Kinship is a contacts app built on research into how friendships last. It helps you notice who's gone quiet, then sends you off to talk to them.</p>
+          <p class="hero-lead">Plenty of apps are built to keep you scrolling. ${brand} is a contacts app built on research into how friendships last. It helps you notice who's gone quiet, then sends you off to talk to them.</p>
           <div class="btn-row hero-actions">
             <a href="#research" class="btn btn-primary">Read the research</a>
             <a href="#waitlist" class="btn btn-secondary">Join the waitlist</a>
@@ -109,7 +126,7 @@ export function renderLandingPage(opts: { joined?: boolean; error?: string; asse
           </div>
           <figcaption class="plate-caption">
             <p class="plate-title">
-              <span><strong>Plate 1.</strong> A friendship, as it grows in Kinship</span>
+              <span><strong>Plate 1.</strong> A friendship, as it grows in ${brand}</span>
               <span class="plate-hint">Choose a note to highlight it on the plate</span>
             </p>
             <ul class="plate-legend" aria-label="Plate 1 notes">
@@ -168,14 +185,14 @@ export function renderLandingPage(opts: { joined?: boolean; error?: string; asse
               <span class="finding-num">Finding 01</span>
               <h3>Closeness comes in layers</h3>
               <p>Across many kinds of human groups, people gather in sizes that roughly triple: 3 to 5, then 9 to 15, then 30 to 45.${cite(2)}</p>
-              <p class="in-kinship"><strong>In Kinship:</strong> you place people in rings of about those sizes. A full ring asks you to choose, because time is limited too.</p>
+              <p class="in-kinship"><strong>In ${brand}:</strong> you place people in rings of about those sizes. A full ring asks you to choose, because time is limited too.</p>
               <div class="ring-table-wrap">
                 <table class="ring-table">
-                  <caption>Ring sizes in Kinship compared with group sizes found in research</caption>
+                  <caption>Ring sizes in ${brand} compared with group sizes found in research</caption>
                   <thead>
                     <tr>
                       <th scope="col">Ring</th>
-                      <th scope="col">Up to, in Kinship</th>
+                      <th scope="col">Up to, in ${brand}</th>
                       <th scope="col">Groups found</th>
                     </tr>
                   </thead>
@@ -210,7 +227,7 @@ export function renderLandingPage(opts: { joined?: boolean; error?: string; asse
             <span class="finding-num">Finding 02</span>
             <h3>Even close friendships fade without contact</h3>
             <p>Researchers followed 25 students for 18 months as they left school for university or work. On average they grew closer to family and less close to friends, even their closest ones. Friendships given more time held up better.${cite(3)}</p>
-            <p class="in-kinship"><strong>In Kinship:</strong> a plant goes from bloom to green to resting as time passes. Nothing dies, and nothing you've grown is lost.</p>
+            <p class="in-kinship"><strong>In ${brand}:</strong> a plant goes from bloom to green to resting as time passes. Nothing dies, and nothing you've grown is lost.</p>
           </div>
           <div class="triptych">
             <figure class="specimen-card">
@@ -234,7 +251,7 @@ export function renderLandingPage(opts: { joined?: boolean; error?: string; asse
               <span class="finding-num">Finding 03</span>
               <h3>We hold back, and it's more welcome than we think</h3>
               <p>In two experiments, people picked an old friend they'd be happy to hear from again, and were given time to write. Only 28% and 37% sent the message.${cite(4)} In other experiments, people consistently underestimated how much a hello would be appreciated.${cite(5)}</p>
-              <p class="in-kinship"><strong>In Kinship:</strong> home suggests a person or two, with call and message buttons right there. The distance between meaning to and doing it is one tap.</p>
+              <p class="in-kinship"><strong>In ${brand}:</strong> home suggests a person or two, with call and message buttons right there. The distance between meaning to and doing it is one tap.</p>
             </div>
             <figure class="chart-card">
               <figcaption class="chart-title">People asked to write to an old friend</figcaption>
@@ -278,7 +295,7 @@ export function renderLandingPage(opts: { joined?: boolean; error?: string; asse
         <div class="dark-intro reveal">
           <p class="section-kicker">How it works</p>
           <h2>A contacts app you're meant to put down</h2>
-          <p>There's no feed to keep up with, and there are no likes and no followers. Kinship suggests someone, opens the calling or messaging app you already use, and gets out of the way.</p>
+          <p>There's no feed to keep up with, and there are no likes and no followers. ${brand} suggests someone, opens the calling or messaging app you already use, and gets out of the way.</p>
         </div>
         <ul class="pillars reveal">
           <li>
@@ -291,7 +308,7 @@ export function renderLandingPage(opts: { joined?: boolean; error?: string; asse
           </li>
           <li>
             <h3>It's private.</h3>
-            <p>No account needed. Your rings, talks and notes are encrypted on your phone, and Kinship never reads your messages or call log.</p>
+            <p>No account needed. Your rings, talks and notes are encrypted on your phone, and ${brand} never reads your messages or call log.</p>
           </li>
         </ul>
       </div>
@@ -304,11 +321,11 @@ export function renderLandingPage(opts: { joined?: boolean; error?: string; asse
             ${renderMarkSvg(28)}
             <h2>Hear when the Android app is ready</h2>
           </div>
-          <p class="waitlist-lead">Kinship is in development for Android. Leave an email and we'll send a short note when there's a build to try. Nothing else.</p>
+          <p class="waitlist-lead">${brand} is in development for Android. Leave an email and we'll send a short note when there's a build to try. Nothing else.</p>
           <form id="waitlist-form" class="waitlist-form" action="/api/waitlist" method="POST">
             <div class="field-group">
               <label for="waitlist-email">Email address</label>
-              <span id="waitlist-hint" class="field-hint">We only store your address to tell you when Kinship is ready to try.</span>
+              <span id="waitlist-hint" class="field-hint">We only store your address to tell you when ${brand} is ready to try.</span>
               <div class="input-row">
                 <input
                   type="email"
@@ -337,7 +354,7 @@ export function renderLandingPage(opts: { joined?: boolean; error?: string; asse
             <p id="waitlist-status" class="form-status" role="status" data-state="${escapeHtml(statusState)}">${escapeHtml(statusText)}</p>
           </form>
           <div class="waitlist-links">
-            <span>Follow the work on <a href="${GITHUB_URL}">GitHub</a></span>
+            <span>Follow the work on <a href="${escapeHtml(config.repoUrl)}">GitHub</a></span>
             <a href="/privacy">Read the privacy notes</a>
           </div>
         </div>
@@ -357,14 +374,14 @@ export function renderLandingPage(opts: { joined?: boolean; error?: string; asse
           </li>
           <li>
             <h3>How often to talk is our guess.</h3>
-            <p>Kinship starts with a week, a month and three months for the first three rings. Those gaps are ours, not from a study.</p>
+            <p>${brand} starts with a week, a month and three months for the first three rings. Those gaps are ours, not from a study.</p>
           </li>
           <li>
             <h3>Some of these studies are small.</h3>
             <p>The one on fading friendships followed 25 students at one point in their lives. Yours may work differently.</p>
           </li>
           <li>
-            <h3>Kinship itself hasn't been studied.</h3>
+            <h3>${brand} itself hasn't been studied.</h3>
             <p>It's built on research about friendship. Nobody has tested yet whether the app strengthens one.</p>
           </li>
         </ul>
@@ -387,16 +404,25 @@ export function renderLandingPage(opts: { joined?: boolean; error?: string; asse
   `;
 
   return renderDocument({
-    title: 'Kinship — Your contacts, closer',
+    title: `${config.brandName} — ${config.tagline}`,
     description: 'A contacts app built on research into how friendships last. In development for Android.',
+    canonicalPath: '/',
     assetVersion: opts.assetVersion,
     skipTarget: 'main-content',
     body,
+    config,
     includeScript: true,
   });
 }
 
-export function renderPrivacyPage(opts: { assetVersion: string }): string {
+export function renderPrivacyPage(opts: { assetVersion: string; config?: SiteConfig }): string {
+  const config = opts.config ?? DEFAULT_SITE_CONFIG;
+  const brand = escapeHtml(config.brandName);
+  const repoLabel = escapeHtml(config.repoUrl.replace(/^https?:\/\//, ''));
+  const removalNote = config.contactEmail
+    ? `To have your email removed from the waitlist, write to <a href="mailto:${escapeHtml(config.contactEmail)}">${escapeHtml(config.contactEmail)}</a>. Never post your email address in a public issue.`
+    : `To have your email removed from the waitlist, contact the maintainer listed on <a href="${escapeHtml(config.repoUrl)}">${repoLabel}</a> (or open an issue asking how to send a removal request privately—never post your email address publicly).`;
+
   const body = `
     <div class="prose-page">
       <div class="container">
@@ -408,31 +434,32 @@ export function renderPrivacyPage(opts: { assetVersion: string }): string {
             <h2>This website</h2>
             <p>This site sets no cookies, runs no analytics or ad trackers, and makes no third-party requests. Its fonts are served directly from this domain.</p>
             <p>If you leave your email on the early-access waitlist, we store only your email address and the time you signed up in a Cloudflare D1 database so we can send a note when an Android build is ready. We don't sell or share that list.</p>
+            <p>${removalNote}</p>
           </section>
 
           <section>
             <h2>The Android app</h2>
             <ul>
-              <li><strong>Your contacts stay on your phone.</strong> Kinship reads and edits the contacts already in Android's contacts database. It doesn't move them to our servers, and uninstalling Kinship leaves your contacts intact.</li>
-              <li><strong>Everything Kinship adds is encrypted on device.</strong> Your rings, private labels, logged talks, and notes live in an encrypted SQLite database (SQLCipher) whose key stays in Android's Keystore.</li>
-              <li><strong>Backups stay yours.</strong> Encrypted backup files use XChaCha20-Poly1305 with a recovery code generated on your phone. Kinship never sees your backup files or recovery code and can't recover a lost code.</li>
-              <li><strong>No call log or message reading.</strong> Kinship never asks for permission to read your call log, messages, or notifications.</li>
+              <li><strong>Your contacts stay on your phone.</strong> ${brand} reads and edits the contacts already in Android's contacts database. It doesn't move them to our servers, and uninstalling ${brand} leaves your contacts intact.</li>
+              <li><strong>Everything ${brand} adds is encrypted on device.</strong> Your rings, private labels, logged talks, and notes live in an encrypted SQLite database (SQLCipher) whose key stays in Android's Keystore.</li>
+              <li><strong>Backups stay yours.</strong> Encrypted backup files use XChaCha20-Poly1305 with a recovery code generated on your phone. ${brand} never sees your backup files or recovery code and can't recover a lost code.</li>
+              <li><strong>No call log or message reading.</strong> ${brand} never asks for permission to read your call log, messages, or notifications.</li>
             </ul>
           </section>
 
           <section>
             <h2>Optional Bluesky sign-in</h2>
-            <p>You don't need an account to use Kinship. If you choose to sign in with an AT Protocol account (such as Bluesky), this domain serves the public metadata file at <a href="/oauth-client-metadata.json"><code>/oauth-client-metadata.json</code></a> that identifies the app during sign-in.</p>
+            <p>You don't need an account to use ${brand}. If you choose to sign in with an AT Protocol account (such as Bluesky), this domain serves the public metadata file at <a href="/oauth-client-metadata.json"><code>/oauth-client-metadata.json</code></a> that identifies the app during sign-in.</p>
             <ul>
-              <li><strong>One permission.</strong> Kinship asks only for <code>app.bsky.contact.getMatches</code> so it can read matches Bluesky's Find Friends has already made. It can't post, follow, or change anything on your account.</li>
-              <li><strong>No contact uploads.</strong> Kinship compares names on your phone and asks you to confirm each link. It never uploads your phone contacts to Bluesky.</li>
+              <li><strong>One permission.</strong> ${brand} asks only for <code>app.bsky.contact.getMatches</code> so it can read matches Bluesky's Find Friends has already made. It can't post, follow, or change anything on your account.</li>
+              <li><strong>No contact uploads.</strong> ${brand} compares names on your phone and asks you to confirm each link. It never uploads your phone contacts to Bluesky.</li>
               <li><strong>Recent posts (optional).</strong> When enabled, opening a linked person's page asks Bluesky's public API for up to two of their newest posts without sending your sign-in. You can turn this off in Settings.</li>
             </ul>
           </section>
 
           <section>
             <h2>Open source</h2>
-            <p>Kinship is being built in the open at <a href="${GITHUB_URL}">github.com/bbthorson/kinship</a>. You can inspect how the app, backup encryption, and this website handle your data directly.</p>
+            <p>${brand} is being built in the open at <a href="${escapeHtml(config.repoUrl)}">${repoLabel}</a>. You can inspect how the app, backup encryption, and this website handle your data directly.</p>
           </section>
         </article>
       </div>
@@ -440,33 +467,39 @@ export function renderPrivacyPage(opts: { assetVersion: string }): string {
   `;
 
   return renderDocument({
-    title: 'Privacy — Kinship',
-    description: 'How the Kinship website, Android app, and optional Bluesky sign-in handle your data.',
+    title: `Privacy — ${config.brandName}`,
+    description: `How the ${config.brandName} website, Android app, and optional Bluesky sign-in handle your data.`,
+    canonicalPath: '/privacy',
     assetVersion: opts.assetVersion,
     skipTarget: 'main-content',
     body,
+    config,
     includeScript: false,
   });
 }
 
-export function renderNotFoundPage(opts: { assetVersion: string }): string {
+export function renderNotFoundPage(opts: { assetVersion: string; config?: SiteConfig }): string {
+  const config = opts.config ?? DEFAULT_SITE_CONFIG;
+  const brand = escapeHtml(config.brandName);
   const body = `
     <div class="not-found">
       <div class="container">
         ${renderMarkSvg(42)}
         <h1 id="main-content" tabindex="-1">Page not found</h1>
-        <p>That address isn't part of Kinship. Head back to the main page to read the research or join the Android waitlist.</p>
-        <a href="/" class="btn btn-primary">Back to Kinship</a>
+        <p>That address isn't part of ${brand}. Head back to the main page to read the research or join the Android waitlist.</p>
+        <a href="/" class="btn btn-primary">Back to ${brand}</a>
       </div>
     </div>
   `;
 
   return renderDocument({
-    title: 'Page not found — Kinship',
+    title: `Page not found — ${config.brandName}`,
     description: 'The requested page could not be found.',
+    canonicalPath: '/',
     assetVersion: opts.assetVersion,
     skipTarget: 'main-content',
     body,
+    config,
     includeScript: false,
   });
 }

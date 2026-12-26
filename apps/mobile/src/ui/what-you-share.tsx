@@ -1,8 +1,8 @@
 import { GROUND_NAME_MAX } from '@kinship/core';
+import { flowerOf } from '@kinship/garden';
 import { Link } from 'expo-router';
 import { useState } from 'react';
 import { Pressable, ToastAndroid, View } from 'react-native';
-import { flowerOf } from '../garden/flowers';
 import type { Reachable } from '../journal/match';
 import { useJournal } from '../journal/provider';
 import { Button } from './button';

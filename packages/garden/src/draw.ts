@@ -1,5 +1,17 @@
 import type { Flower, Shape } from './flowers';
-import type { Plant } from './plant';
+import type { PlantColors } from './palette';
+
+/** How much of a history you've logged together. Time apart never lowers it. */
+export type Stage = 1 | 2 | 3 | 4;
+/** How recent things are, by the scoring algorithm's opinion. */
+export type Season = 'bloom' | 'green' | 'rest';
+
+export interface PlantVisual {
+  flower: Flower;
+  stage: Stage;
+  season: Season;
+  mulched?: boolean;
+}
 
 /**
  * Turns a plant into a handful of colored paths. The coordinates are worked out
@@ -9,24 +21,11 @@ import type { Plant } from './plant';
  * Shapes use only M, L, C and Z with absolute "x y" pairs, which is what lets
  * `place` move them. A plant stands at 0 0 and grows up to about 190 high.
  */
-
 export interface Layer {
   d: string;
   fill?: string;
   stroke?: string;
   width?: number;
-}
-
-export interface PlantColors {
-  stem: string;
-  leaf: string;
-  leafUnder: string;
-  restStem: string;
-  restLeaf: string;
-  restLeafUnder: string;
-  restBud: string;
-  mulch: string;
-  mulchDark: string;
 }
 
 /** a c e / b d f, as in SVG's matrix(). */
@@ -111,14 +110,14 @@ const MULCH = 'M-46 3C-40 -13 -20 -17 0 -17C20 -17 40 -13 46 3Z';
 const MULCH_CHIPS = 'M-32 -3L-22 -7M-16 -9L-5 -6M2 -4L13 -8M16 -10L25 -6M27 -2L35 -4M-8 -1L0 0';
 
 /** Each stem: how far it leans, how tall it is, and the size of its flower. */
-const STEMS: Record<Plant['stage'], readonly (readonly [lean: number, height: number, size: number])[]> = {
+const STEMS: Record<Stage, readonly (readonly [lean: number, height: number, size: number])[]> = {
   1: [],
   2: [[3, 78, 0.8]],
   3: [[4, 122, 1], [-32, 84, 0.74]],
   4: [[5, 150, 1.08], [-38, 112, 0.84], [37, 92, 0.74]],
 };
 
-export function drawPlant(plant: Plant, colors: PlantColors, at: { x: number; y: number; scale: number }): Layer[] {
+export function drawPlant(plant: PlantVisual, colors: PlantColors, at: { x: number; y: number; scale: number }): Layer[] {
   const { flower, stage, season } = plant;
   const resting = season === 'rest';
   const base = chain(move(at.x, at.y), scale(at.scale));

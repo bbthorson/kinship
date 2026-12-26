@@ -1,7 +1,7 @@
+import { flowerOf } from '@kinship/garden';
 import { useRouter } from 'expo-router';
 import { Pressable, ScrollView, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { flowerOf } from '../garden/flowers';
 import { describeGround, peopleWith } from '../garden/labels';
 import { useJournal } from '../journal/provider';
 import { Header } from '../ui/header';

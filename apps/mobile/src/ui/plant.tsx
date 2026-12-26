@@ -1,7 +1,6 @@
+import { drawFlower, drawPlant, type Flower, type Layer } from '@kinship/garden';
 import { useMemo } from 'react';
 import Svg, { Path } from 'react-native-svg';
-import { drawFlower, drawPlant, type Layer } from '../garden/draw';
-import type { Flower } from '../garden/flowers';
 import type { Plant } from '../garden/plant';
 import { useTheme } from './theme';
 

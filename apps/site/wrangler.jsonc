@@ -5,10 +5,15 @@
   "main": "src/worker.ts",
   "compatibility_date": "2026-10-13",
   "compatibility_flags": ["nodejs_compat"],
-  "rules": [{ "type": "Data", "globs": ["**/*.woff2"], "fallthrough": true }],
+  "rules": [{ "type": "Data", "globs": ["**/*.woff2", "**/*.png"], "fallthrough": true }],
   "workers_dev": false,
   "preview_urls": false,
   "routes": [{ "pattern": "kinship.voxpop.audio", "custom_domain": true }],
+  "vars": {
+    "SITE_URL": "https://kinship.voxpop.audio",
+    "REPO_URL": "https://github.com/bbthorson/kinship",
+    "ROBOTS_NOINDEX": "true"
+  },
   "d1_databases": [
     {
       "binding": "WAITLIST_DB",

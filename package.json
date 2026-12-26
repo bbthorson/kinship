@@ -13,7 +13,8 @@
   "scripts": {
     "test": "vitest run",
     "typecheck": "npm run typecheck --workspaces --if-present",
-    "dev:broker": "npm run dev -w @kinship/broker"
+    "dev:broker": "npm run dev -w @kinship/broker",
+    "dev:site": "npm run dev -w @kinship/site"
   },
   "devDependencies": {
     "typescript": "^6.0.3",

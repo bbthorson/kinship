@@ -1,13 +1,10 @@
 import { isOnBreak } from '@kinship/dunbar';
+import { type Flower, flowerOf, type Season, type Stage } from '@kinship/garden';
 import type { Person } from '../journal/journal';
 import { isSameDay } from '../journal/journal';
 import { interactions } from '../journal/setup';
-import { type Flower, flowerOf } from './flowers';
 
-/** How much of a history you've logged together. Time apart never lowers it. */
-export type Stage = 1 | 2 | 3 | 4;
-/** How recent things are, by the scoring algorithm's opinion. */
-export type Season = 'bloom' | 'green' | 'rest';
+export type { Season, Stage };
 
 export interface Plant {
   flower: Flower;

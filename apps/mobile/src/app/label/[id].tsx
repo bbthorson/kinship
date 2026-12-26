@@ -1,10 +1,10 @@
 import { GROUND_NAME_MAX, type VaultGround } from '@kinship/core';
+import { FLOWERS, flowerOf } from '@kinship/garden';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { type ReactNode, useState } from 'react';
 import { KeyboardAvoidingView, Pressable, ScrollView, ToastAndroid, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { fold } from '../../contacts/search';
-import { FLOWERS, flowerOf } from '../../garden/flowers';
 import { breakUntil, formatDay, monthsFrom, peopleWith } from '../../garden/labels';
 import { useJournal } from '../../journal/provider';
 import { BREAK_MONTHS, RHYTHMS } from '../../journal/setup';

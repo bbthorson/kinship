@@ -1,5 +1,5 @@
+import { BLOOM, petalTurn } from '@kinship/garden';
 import Svg, { Circle, Ellipse } from 'react-native-svg';
-import { BLOOM, petalTurn } from './bloom-shape';
 import { useTheme } from './theme';
 
 /** The mark, with only the first `filled` petals colored in. Decoration: say the number in words beside it. */

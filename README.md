@@ -12,10 +12,11 @@ The product spec is [`docs/prd.md`](docs/prd.md); what it leaves open is
 | `lexicons/` | 1. Card lexicons | Record and space-type lexicons drafted, not published |
 | `packages/dunbar` | 4. Dunbar Daemon | Built: rings and caps, garden walk, and replaceable scoring algorithms, interaction types and suggestions |
 | `packages/core` | shared | Grant Ledger (reference-counted revocation), invite schemas, sealed vCards, space refs, the NSID map |
+| `packages/garden` | shared | Zero-dependency botanical drawing primitives (`drawPlant`, `drawFlower`, `drawBird`), flower catalog, five-petal mark, and day/night palettes shared by mobile and site |
 | `apps/broker` | 3. Edge Broker | Hono Worker on D1: capped invites, approval queue, revocation, the space access check, change notices, the one-time sealed-vCard page, atproto service-auth sign-in |
 | (part of the broker) | Live updates | Notices are received and listed; sending the push isn't built: `docs/decisions/0002-space-sync.md` |
 | `apps/mobile` | 2. Mobile client | Android contacts app: browse, add and edit the phone's contacts and merge duplicates, with rings, private labels for what you share, a garden that shows both, a talk log, suggestions and an encrypted backup file. Optional Bluesky sign-in to link contacts to accounts. Messages open in the app you choose for each person. Decisions 0004 to 0014 |
-| `apps/site` | | The page at `kinship.voxpop.audio` that identifies the app to AT Protocol sign-in: decision 0007 |
+| `apps/site` | | Landing page, draft `/privacy`, D1 early-access waitlist, and AT Protocol OAuth client metadata at `kinship.voxpop.audio` (`noindex` until naming is settled): decision 0007, [`apps/site/README.md`](apps/site/README.md) |
 
 ## Commands
 
@@ -26,13 +27,14 @@ npm install
 npm test            # vitest, every workspace
 npm run typecheck
 npm run dev:broker  # wrangler dev; DEV_AUTH=true in apps/broker/.dev.vars trusts an x-dev-did header instead of service auth
+npm run dev:site    # wrangler dev for the landing page and waitlist Worker
 ```
 
 npm 12 skips install scripts by default, so before `wrangler dev` run
 `npm install-scripts approve esbuild workerd`.
 
-CI (`.github/workflows/ci.yml`) runs typecheck, tests and a dry-run bundle of the broker as one
-check named `ci`.
+CI (`.github/workflows/ci.yml`) runs typecheck, tests, and dry-run bundles of the broker, site, and
+Android app as one check named `ci`.
 
 ## Calling the broker
 

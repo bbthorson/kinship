@@ -1,5 +1,6 @@
 import { createRecoveryCode, createTidClock, type LinkedAccount, normalizeRecoveryCode, type VaultContact, type VaultGround } from '@kinship/core';
 import { type InteractionKind, isOnBreak, type Ring } from '@kinship/dunbar';
+import { nextFlower } from '@kinship/garden';
 import * as Crypto from 'expo-crypto';
 import { createContext, type ReactNode, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { type MergePart, pairsOf } from '../contacts/merge';
@@ -9,7 +10,6 @@ import type { ReachedOut } from '../follow-up/follow-up';
 import { readBackup, type ReadBackupResult, saveBackup, shareBackup } from './backup-file';
 import { discardJournalDb, KeyLostError, openJournalDb } from './db';
 import { buildJournal, type EventDraft, type Journal, planRing, planSnooze, planTalk } from './journal';
-import { nextFlower } from '../garden/flowers';
 import { fold } from '../contacts/search';
 import { afterMerge, detailsOf, type Reachable, staleDetails } from './match';
 import { type JournalData, JournalStore, type Merge, type Prefs } from './store';
