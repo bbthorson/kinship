@@ -25,6 +25,8 @@ class ContactStoreModule : Module() {
 
     AsyncFunction("separate") Coroutine { plan: String -> onIo { store.separate(plan) } }
 
+    AsyncFunction("members") Coroutine { -> onIo { store.members() } }
+
     AsyncFunction("accounts") Coroutine { -> onIo { store.accounts() } }
   }
 

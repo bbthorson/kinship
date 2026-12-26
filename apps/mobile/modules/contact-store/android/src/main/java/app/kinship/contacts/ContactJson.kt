@@ -46,6 +46,8 @@ class ContactJson(private val store: ContactStore) {
 
   fun accounts(): String = obj("default" to store.defaultAccount()?.let(::toJson), "all" to store.accounts().map(::toJson)).toString()
 
+  fun members(): String = JSONArray(store.members().map { obj("type" to it.type, "name" to it.name, "label" to it.label, "contacts" to it.contacts) }).toString()
+
   private fun toEdit(e: JSONObject): Edit = when (e.getString("op")) {
     "update" -> Edit.Update(e.getString("row"), values(e))
     "insert" -> Edit.Insert(e.getString("raw"), e.getString("mime"), values(e))

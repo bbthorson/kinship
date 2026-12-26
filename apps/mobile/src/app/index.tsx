@@ -7,13 +7,14 @@ import { uniqueBy } from '../contacts/duplicates';
 import { capitalize, mainNumber, telUrl } from '../contacts/format';
 import type { ContactSummary } from '../contacts/model';
 import { firstName, headline, milestone, type Occasion, pickFeatured, today, upcoming, when } from '../contacts/occasions';
-import type { ReadyContacts } from '../contacts/provider';
 import { describeWhen, type Journal } from '../journal/journal';
 import { useJournal } from '../journal/provider';
 import { interactions, MAX_SUGGESTIONS, picked } from '../journal/setup';
 import { useMessage } from '../messaging/provider';
 import { Avatar } from '../ui/avatar';
 import { Button, LinkButton, openUrl } from '../ui/button';
+import { accountKey } from '../contacts/sources';
+import type { AccountMembers } from '../contacts/stored';
 import { ContactsGate } from '../ui/contacts-gate';
 import { useDuplicates } from '../ui/use-duplicates';
 import { Flower } from '../ui/flower';
@@ -21,6 +22,7 @@ import { GardenScene } from '../ui/garden-scene';
 import { Icon } from '../ui/icon';
 import { Text } from '../ui/text';
 import { useTheme } from '../ui/theme';
+import type { ShownContacts } from '../ui/use-shown';
 import { Welcome } from '../ui/welcome';
 
 const COMING_UP = 3;
@@ -125,6 +127,11 @@ function Hello({ suggestion, onOpen, onNotNow }: { suggestion: Journal['suggesti
   );
 }
 
+function sourcesStatus(members: AccountMembers, hidden: readonly string[]): string {
+  const off = members.filter((m) => hidden.includes(accountKey(m))).length;
+  return off === 0 ? `Showing contacts from all ${members.length}` : `Showing ${members.length - off} of ${members.length}`;
+}
+
 function backupStatus(state: ReturnType<typeof useJournal>['state']): string {
   if (state.status === 'loading') return '';
   if (state.status === 'error') return "Kinship can't open your rings and notes";
@@ -132,7 +139,7 @@ function backupStatus(state: ReturnType<typeof useJournal>['state']): string {
   return state.people.length > 0 ? 'Your rings and notes are only on this phone' : 'Restore rings and notes from another phone';
 }
 
-function Home({ index, datesSkipped }: ReadyContacts) {
+function Home({ index, datesSkipped, members }: ShownContacts) {
   const t = useTheme();
   const router = useRouter();
   const insets = useSafeAreaInsets();
@@ -208,6 +215,14 @@ function Home({ index, datesSkipped }: ReadyContacts) {
             <Text style={{ color: t.muted, fontSize: 15 }}>{backupStatus(journal)}</Text>
           </Pressable>
         </Link>
+        {members.length > 1 && journal.status === 'ready' ? (
+          <Link href="/sources" asChild>
+            <Pressable accessibilityRole="button" style={{ minHeight: 56, justifyContent: 'center', borderTopWidth: 1, borderTopColor: t.line, paddingTop: 16, marginTop: -8 }}>
+              <Text style={{ fontWeight: '600' }}>Accounts on this phone</Text>
+              <Text style={{ color: t.muted, fontSize: 15 }}>{sourcesStatus(members, journal.hiddenAccounts)}</Text>
+            </Pressable>
+          </Link>
+        ) : null}
         {duplicates && duplicates.length > 0 ? (
           <Link href="/duplicates" asChild>
             <Pressable accessibilityRole="button" style={{ minHeight: 56, justifyContent: 'center', borderTopWidth: 1, borderTopColor: t.line, paddingTop: 16, marginTop: -8 }}>

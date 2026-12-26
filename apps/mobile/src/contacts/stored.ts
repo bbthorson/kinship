@@ -24,6 +24,9 @@ export type Values = z.infer<typeof Values>;
 const StoreAccount = z.object({ type: z.string().nullish(), name: z.string().nullish(), label: z.string().nullish(), contacts: z.number() });
 export type StoreAccount = z.infer<typeof StoreAccount>;
 export const StoreAccounts = z.object({ default: StoreAccount.nullish(), all: z.array(StoreAccount) });
+/** Which contacts have a copy in an account. Copies kept by apps such as WhatsApp aren't listed. */
+export const AccountMembers = z.array(z.object({ type: z.string().nullish(), name: z.string().nullish(), label: z.string().nullish(), contacts: z.array(z.string()) }));
+export type AccountMembers = z.infer<typeof AccountMembers>;
 export type StoreAccounts = z.infer<typeof StoreAccounts>;
 
 export type Edit =
@@ -52,6 +55,14 @@ const APPS: Record<string, string> = {
 };
 /** Who keeps a copy, for people to read. */
 export const keeperName = (accountType: string | null | undefined): string => APPS[accountType ?? ''] ?? (/\bsim\d?$/i.test(accountType ?? '') ? 'Your SIM card' : 'Another app');
+
+/** Which account a copy is in, for people to read: "Google (nora@whitfield.example)". */
+export function describeCopy({ accountType, accountName, label }: Pick<RawContact, 'accountType' | 'accountName'> & { label?: string | null | undefined }): string {
+  if (!accountType || accountType === 'vnd.sec.contact.phone') return 'This phone';
+  const kind = label ?? APPS[accountType];
+  if (!accountName?.includes('@')) return kind ?? keeperName(accountType);
+  return kind ? `${kind} (${accountName})` : accountName;
+}
 
 /**
  * Where a new contact goes: where Android says, or else with most of the

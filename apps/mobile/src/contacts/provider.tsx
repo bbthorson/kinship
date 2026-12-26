@@ -4,12 +4,14 @@ import { AppState } from 'react-native';
 import { loadSummaries } from './native';
 import { askToRead, canRead } from './permission';
 import { type IndexedContact, indexContacts } from './search';
+import type { AccountMembers } from './stored';
 
 export interface ReadyContacts {
   status: 'ready';
   index: IndexedContact[];
   unreadable: number;
   datesSkipped: number;
+  members: AccountMembers;
 }
 
 type State =
@@ -47,8 +49,8 @@ export function ContactsProvider({ children }: { children: ReactNode }) {
     let next: State;
     try {
       if (await canRead()) {
-        const { contacts, unreadable, datesSkipped } = await loadSummaries();
-        next = { status: 'ready', index: indexContacts(contacts), unreadable, datesSkipped };
+        const { contacts, unreadable, datesSkipped, members } = await loadSummaries();
+        next = { status: 'ready', index: indexContacts(contacts), unreadable, datesSkipped, members };
       } else next = { status: 'needs-permission', canAsk: canAsk.current };
     } catch (err) {
       // The error's name only: a message could quote a contact.

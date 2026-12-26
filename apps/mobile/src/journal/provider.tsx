@@ -22,6 +22,8 @@ interface Saved extends JournalData {
   merges: Merge[];
   /** Pairs of contacts that are different people. */
   notSame: string[];
+  /** Accounts whose contacts aren't listed, by `accountKey`. */
+  hiddenAccounts: string[];
   /** False only on a first run. */
   welcomed: boolean;
 }
@@ -48,6 +50,7 @@ interface JournalValue {
   /** Forgets a merge that failed or was taken back. `contacts` has what each part is now. */
   mergeOver: (id: string, contacts?: readonly (Reachable | null)[]) => Promise<void>;
   setNotSame: (contactIds: readonly string[]) => Promise<void>;
+  setAccountHidden: (key: string, hidden: boolean) => Promise<void>;
   dismissAccount: (did: string) => Promise<void>;
   setMessageWith: (contact: Reachable, channelId: string) => Promise<void>;
   /** What this friendship runs on, the main one first. */
@@ -91,7 +94,7 @@ async function readAll(store: JournalStore): Promise<Saved> {
   const data = await store.load();
   // Whoever already has something saved, from before this or from a backup, doesn't need a welcome.
   const welcomed = data.people.length > 0 || data.unreadable > 0 || (await store.welcomed());
-  return { ...data, welcomed, lastBackupAt: await store.lastBackupAt(), recoveryCode, dismissedAccounts: await store.dismissedAccounts(), merges: await store.merges(), notSame: await store.notSame() };
+  return { ...data, welcomed, lastBackupAt: await store.lastBackupAt(), recoveryCode, dismissedAccounts: await store.dismissedAccounts(), merges: await store.merges(), notSame: await store.notSame(), hiddenAccounts: await store.hiddenAccounts() };
 }
 
 const newestTid = (data: JournalData) => [...data.events, ...data.otherEvents].reduce((max, e) => (e.tid > max ? e.tid : max), '');
@@ -252,6 +255,13 @@ export function JournalProvider({ children }: { children: ReactNode }) {
           const notSame = [...new Set([...before.notSame, ...pairsOf(contactIds)])];
           await store.setNotSame(notSame);
           publish({ ...before, notSame });
+        }),
+      setAccountHidden: (key: string, hidden: boolean) =>
+        inTurn(async ({ store, saved: before }) => {
+          const others = before.hiddenAccounts.filter((k) => k !== key);
+          const hiddenAccounts = hidden ? [...others, key] : others;
+          await store.setHiddenAccounts(hiddenAccounts);
+          publish({ ...before, hiddenAccounts });
         }),
       dismissAccount: (did: string) =>
         inTurn(async ({ store, saved: before }) => {

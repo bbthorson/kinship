@@ -33,6 +33,9 @@ data class Part(val raws: List<String>, val nameRow: String?)
 
 data class StoredContact(val nameRawId: String?, val raws: List<RawContact>)
 
+/** Which contacts have a copy in an account. */
+data class Members(val type: String?, val name: String?, val label: String?, val contacts: List<String>)
+
 data class StoreAccount(val type: String?, val name: String?, val label: String?, val contacts: Int)
 
 sealed interface Edit {
@@ -181,6 +184,13 @@ class ContactStore(private val context: Context) {
       .filterKeys { (type, _) -> accepts(type) }
       .map { (account, count) -> StoreAccount(account.first, account.second, labelOf(account.first), count) }
       .sortedByDescending { it.contacts }
+
+  /** Who is saved in each of those accounts, so some can be hidden. */
+  fun members(): List<Members> =
+    query(RawContacts.CONTENT_URI, arrayOf(RawContacts.ACCOUNT_TYPE, RawContacts.ACCOUNT_NAME, RawContacts.CONTACT_ID), "${RawContacts.DELETED} = 0 AND ${RawContacts.CONTACT_ID} IS NOT NULL", emptyArray()) { (it.getString(0) to it.getString(1)) to it.getString(2) }
+      .groupBy({ it.first }, { it.second })
+      .filterKeys { (type, _) -> accepts(type) }
+      .map { (account, ids) -> Members(account.first, account.second, labelOf(account.first), ids.distinct()) }
 
   /** Copies kept by apps such as WhatsApp look editable, but the app would undo the change. */
   private fun accepts(type: String?): Boolean {

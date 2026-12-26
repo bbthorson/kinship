@@ -3,7 +3,7 @@ import { z } from 'zod';
 import { type Plan, wasSaved } from './form';
 import type { MergePart } from './merge';
 import { askToWrite } from './permission';
-import { type Edit, homeForNew, type StoreAccount, StoreAccounts, StoredContact } from './stored';
+import { AccountMembers, type Edit, homeForNew, type StoreAccount, StoreAccounts, StoredContact } from './stored';
 
 /**
  * The only file that changes the phone's contacts, through our own module in
@@ -17,6 +17,7 @@ interface NativeStore {
   join(plan: string): Promise<unknown>;
   separate(plan: string): Promise<unknown>;
   accounts(): Promise<unknown>;
+  members(): Promise<unknown>;
 }
 const native = requireNativeModule<NativeStore>('KinshipContactStore');
 
@@ -36,6 +37,8 @@ export async function readStored(id: string): Promise<StoredContact | null> {
 export async function whereNewOnesGo(): Promise<StoreAccount | null> {
   return homeForNew(StoreAccounts.parse(fromJson(await native.accounts())));
 }
+
+export const readMembers = async (): Promise<AccountMembers> => AccountMembers.parse(fromJson(await native.members()));
 
 type Failed = Extract<SaveResult, { ok: false }>;
 

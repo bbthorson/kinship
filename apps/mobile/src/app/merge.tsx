@@ -7,7 +7,7 @@ import { nameChoices, preview, toPart } from '../contacts/merge';
 import type { ContactDetail } from '../contacts/model';
 import { loadDetail } from '../contacts/native';
 import { useContacts } from '../contacts/provider';
-import { keeperName, type StoredContact } from '../contacts/stored';
+import { describeCopy, type StoredContact } from '../contacts/stored';
 import { mergeContacts } from '../contacts/writer';
 import { describeWhen, type Person, personAfterMerge } from '../journal/journal';
 import { useJournal } from '../journal/provider';
@@ -59,7 +59,7 @@ function linesInKinship(p: Person): { label: string; value: string }[] {
   ];
 }
 
-const keepers = (s: StoredContact): string => [...new Set(s.raws.map((r) => (r.accountType ? keeperName(r.accountType) : 'This phone')))].join(' and ');
+const keepers = (s: StoredContact): string => [...new Set(s.raws.map(describeCopy))].join(' and ');
 
 function Lines({ lines }: { lines: { label: string; value: string }[] }) {
   const t = useTheme();

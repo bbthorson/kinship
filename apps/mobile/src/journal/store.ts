@@ -56,7 +56,7 @@ const MIGRATIONS = [
   `CREATE TABLE ground (id TEXT PRIMARY KEY, updated_at INTEGER NOT NULL, json TEXT);`,
 ];
 
-type Setting = 'last_backup_at' | 'recovery_code' | 'dismissed_accounts' | 'welcomed' | 'merges' | 'not_same';
+type Setting = 'last_backup_at' | 'recovery_code' | 'dismissed_accounts' | 'welcomed' | 'merges' | 'not_same' | 'hidden_accounts';
 
 /**
  * A merge made here, kept so it can be taken back. The ids are Android's, so
@@ -196,6 +196,13 @@ export class JournalStore {
   }
 
   setNotSame = (pairs: readonly string[]): Promise<void> => this.setSetting('not_same', JSON.stringify(pairs));
+
+  /** Accounts on this phone whose contacts aren't listed. */
+  async hiddenAccounts(): Promise<string[]> {
+    return Json.pipe(z.array(z.string())).optional().parse(await this.setting('hidden_accounts')) ?? [];
+  }
+
+  setHiddenAccounts = (keys: readonly string[]): Promise<void> => this.setSetting('hidden_accounts', JSON.stringify(keys));
 
   /** Whether the first-run screens are done with. */
   welcomed = async (): Promise<boolean> => (await this.setting('welcomed')) !== undefined;

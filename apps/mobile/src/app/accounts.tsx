@@ -7,7 +7,6 @@ import { useAccount } from '../accounts/provider';
 import { SOURCES } from '../accounts/sources';
 import { mainNumber } from '../contacts/format';
 import type { ContactSummary } from '../contacts/model';
-import type { ReadyContacts } from '../contacts/provider';
 import { search } from '../contacts/search';
 import { useJournal } from '../journal/provider';
 import { Avatar } from '../ui/avatar';
@@ -17,6 +16,7 @@ import { TextField } from '../ui/field';
 import { Header } from '../ui/header';
 import { Text } from '../ui/text';
 import { useTheme } from '../ui/theme';
+import type { ShownContacts } from '../ui/use-shown';
 
 const CHOICES = 5;
 
@@ -69,7 +69,7 @@ function Card({ profile, children }: { profile: Profile; children: ReactNode }) 
   );
 }
 
-function People({ index }: ReadyContacts) {
+function People({ index }: ShownContacts) {
   const t = useTheme();
   const { account, as, signOut } = useAccount();
   const { state, setAccount, dismissAccount } = useJournal();

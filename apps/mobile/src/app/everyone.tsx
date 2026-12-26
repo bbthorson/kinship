@@ -3,7 +3,6 @@ import { memo, useCallback, useDeferredValue, useEffect, useMemo, useRef, useSta
 import { FlatList, Keyboard, KeyboardAvoidingView, Pressable, TextInput, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { ContactSummary } from '../contacts/model';
-import type { ReadyContacts } from '../contacts/provider';
 import { search } from '../contacts/search';
 import { type ListRow, toRows, toSections } from '../contacts/sections';
 import { Avatar } from '../ui/avatar';
@@ -13,6 +12,7 @@ import { Icon } from '../ui/icon';
 import { LetterStrip } from '../ui/letter-strip';
 import { Text } from '../ui/text';
 import { useTheme } from '../ui/theme';
+import type { ShownContacts } from '../ui/use-shown';
 
 const Row = memo(function Row({ contact, height, onOpen }: { contact: ContactSummary; height: number; onOpen: (id: string) => void }) {
   const t = useTheme();
@@ -47,7 +47,7 @@ function useKeyboardOpen(): boolean {
   return open;
 }
 
-function Everyone({ index, unreadable }: ReadyContacts) {
+function Everyone({ index, unreadable, hidden }: ShownContacts) {
   const t = useTheme();
   const router = useRouter();
   const insets = useSafeAreaInsets();
@@ -125,7 +125,7 @@ function Everyone({ index, unreadable }: ReadyContacts) {
           initialNumToRender={14}
           ListEmptyComponent={
             <View style={{ padding: 20, gap: 16, alignItems: 'flex-start' }}>
-              <Text style={{ color: t.muted }}>{searching ? `No contacts match "${deferred.trim()}".` : 'There are no contacts on this phone yet.'}</Text>
+              <Text style={{ color: t.muted }}>{searching ? `No contacts match "${deferred.trim()}".` : 'There are no contacts here yet.'}{hidden > 0 ? ' Accounts you hid aren\'t searched.' : ''}</Text>
               <Button label={searching ? `Add ${deferred.trim()}` : 'Add a contact'} icon="add" color={t.onAccent} background={t.accent} onPress={() => add(deferred.trim())} />
             </View>
           }

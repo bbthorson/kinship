@@ -2,8 +2,8 @@ import { Contact, ContactField } from 'expo-contacts';
 import { everyNoteAndJob } from './merge';
 import { type ContactDetail, type ContactSummary, parseDates, parseDetail, parseSummaries } from './model';
 import { readAround } from './read-around';
-import type { StoredContact } from './stored';
-import { readStored } from './writer';
+import type { AccountMembers, StoredContact } from './stored';
+import { readMembers, readStored } from './writer';
 
 /**
  * Reads the phone's contacts, and never writes them: `writer.ts` does that.
@@ -27,12 +27,15 @@ export interface LoadedContacts {
   unreadable: number;
   /** Contacts shown without their dates, because a date couldn't be read. */
   datesSkipped: number;
+  /** Who is saved in which account. Empty if that couldn't be read, and then nobody can be hidden. */
+  members: AccountMembers;
 }
 
 export async function loadSummaries(): Promise<LoadedContacts> {
   const rows = await Contact.getAllDetails(SUMMARY);
   const dates = await readAround(rows.length, (range) => Contact.getAllDetails(DATES, range));
-  return { ...parseSummaries(rows, parseDates(dates.rows)), datesSkipped: dates.skipped };
+  const members = await readMembers().catch(() => []);
+  return { ...parseSummaries(rows, parseDates(dates.rows)), datesSkipped: dates.skipped, members };
 }
 
 export interface LoadedDetail {

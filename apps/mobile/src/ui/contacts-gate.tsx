@@ -1,15 +1,17 @@
 import type { ReactNode } from 'react';
 import { ActivityIndicator, Linking } from 'react-native';
-import { type ReadyContacts, useContacts } from '../contacts/provider';
+import { useContacts } from '../contacts/provider';
 import { Message } from './message';
 import { useTheme } from './theme';
+import { type ShownContacts, useShown } from './use-shown';
 
 /** Shows its children once contacts are loaded, and says what to do until then. */
-export function ContactsGate({ children }: { children: (ready: ReadyContacts) => ReactNode }) {
+export function ContactsGate({ children }: { children: (ready: ShownContacts) => ReactNode }) {
   const t = useTheme();
   const { state, requestPermission, reload } = useContacts();
-  if (state.status === 'ready') return children(state);
-  if (state.status === 'loading') return <ActivityIndicator style={{ flex: 1 }} color={t.accent} accessibilityLabel="Loading contacts" />;
+  const shown = useShown();
+  if (shown) return children(shown);
+  if (state.status === 'loading' || state.status === 'ready') return <ActivityIndicator style={{ flex: 1 }} color={t.accent} accessibilityLabel="Loading contacts" />;
   if (state.status === 'error') {
     return <Message title="Couldn't load your contacts" body="Android didn't return them. They're still on your phone." action={{ label: 'Try again', onPress: () => void reload() }} />;
   }

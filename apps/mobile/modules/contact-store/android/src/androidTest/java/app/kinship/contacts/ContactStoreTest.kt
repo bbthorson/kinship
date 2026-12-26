@@ -222,5 +222,17 @@ class ContactStoreTest {
     assertThrows(ChangedMeanwhileException::class.java) { json.join(text) }
   }
 
+  @Test fun saysWhoIsInEachAccountButLeavesOutAppsCopies() {
+    val phone = raw(null, name("Nora", "Whitfield"))
+    val own = raw("com.google", name("Jun", "Park"), phone("4145550143"))
+    val app = raw("com.whatsapp", name("Jun", "P"), phone("4145550143"))
+    join(own, app)
+    val all = org.json.JSONArray(ContactJson(store).members()).let { a -> List(a.length(), a::getJSONObject) }
+    val ids = { type: String? -> all.filter { if (type == null) it.isNull("type") else it.optString("type") == type }.flatMap { m -> m.getJSONArray("contacts").let { c -> List(c.length(), c::getString) } } }
+    assertTrue(contactOf(phone) in ids(null) && contactOf(phone) !in ids("com.google"))
+    assertEquals(1, ids("com.google").count { it == contactOf(own) })
+    assertEquals(emptyList<String>(), ids("com.whatsapp"))
+  }
+
   @Test fun saysAMissingContactIsMissing() = assertNull(store.read("999999999"))
 }
