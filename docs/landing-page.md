@@ -28,12 +28,15 @@ that friendship lengthens a life. The authors found it comparable to well-establ
 
 ## Three findings behind the app
 
-### Closeness comes in layers
+### Your attention is a budget, not a hard cap
 
-Across many kinds of human groups, people gather in sizes that roughly triple: 3 to 5, then 9 to 15, then 30 to 45. [2]
+Popular summaries say human brains can hold 150 friends. A 2021 re-analysis found primate brain data can't support any
+single number—95% estimates span 4 to 520. [2] What does hold up in real phone logs is the shape of attention: people
+keep a steady share of their finite time for a handful of close ties, even as individual names rotate in and out. [3]
+Across many human groups, those layers roughly triple in size: 3 to 5, then 9 to 15, then 30 to 45. [4][5]
 
-**In Kinship:** you place people in rings of about those sizes. A full ring asks you to choose, because time is limited
-too.
+**In Kinship:** rings of 5, 15, and 50 aren't a score—they're a practical budget that asks who gets your limited weeks.
+You can adjust the usual gap for any label or person, or mark a friendship as never fading.
 
 | Ring | Up to, in Kinship | Groups found |
 |---|---|---|
@@ -41,24 +44,29 @@ too.
 | Close friends | 15 | 9 to 15 |
 | Friends | 50 | 30 to 45 |
 
-### Even close friendships fade without contact
+### Friendships drift unevenly—and resting ties keep their value
 
-Researchers followed 25 students for 18 months as they left school for university or work. On average they grew closer to
-family and less close to friends, even their closest ones. Friendships given more time held up better. [3]
+Across 277 studies and more than 177,000 people, friendship circles shrink from young adulthood onward—especially around
+moves, new jobs, and parenthood—while family circles stay steady. [6] In a smaller 18-month study of 25 students leaving
+school, keeping up contact buffered decline most for women, while shared activities mattered most for men. [7] The
+upside: quiet ties aren't gone. In a field study of reconnected work contacts, dormant ties delivered both the trust of
+close colleagues and fresh perspective. [8]
 
-**In Kinship:** a plant goes from bloom to green to resting as time passes. Nothing dies, and nothing you've grown is
-lost.
+**In Kinship:** a plant goes from bloom to green to resting as time passes, and you can log calls, messages, or time
+spent together. Nothing dies, and nothing you've grown is lost.
 
 Picture captions: Talked lately / A while ago / Long quiet
 
 ### We hold back, and it's more welcome than we think
 
 In two experiments, people picked an old friend they wanted to reconnect with, had their details at hand, and were given
-time to send a message. Only 28% and 37% sent it. [4] In other experiments, people underestimated how much an unexpected
-hello would be appreciated—especially when it came out of the blue. [5]
+time to send a message. Only 28% and 37% sent it—though warming up with a quick note to a current friend made reaching
+out easier. [9] Yet other experiments found people underestimated how much an unexpected hello would be
+appreciated—especially when it came out of the blue [10]—and voice calls often felt warmer and more connecting than
+people expected compared with text. [11]
 
-**In Kinship:** home suggests a person or two, with call and message buttons right there. The distance between meaning
-to and doing it is one tap.
+**In Kinship:** home suggests a person or two, with Call right beside Message and a note on what to ask next time. The
+distance between meaning to and doing it is one tap.
 
 Chart, "People asked to write to an old friend": first experiment, 453 people, 28% sent it. Second, 604 people, 37%
 sent it.
@@ -75,13 +83,13 @@ messaging app you already use, and gets out of the way.
 
 ## What the research doesn't settle
 
-- **There's no magic number of friends.** You may have heard that people can keep up with 150. A 2021 study found the
-  method behind that figure can't support any single number. [6] Our rings are there to help you choose. They don't
-  measure you.
-- **How often to talk is our guess.** Kinship starts with a week, a month and three months for the first three rings.
-  Those gaps are ours, not from a study.
-- **Some of these studies are small.** The one on fading friendships followed 25 students at one point in their lives.
-  Yours may work differently.
+- **There's no magic number of friends.** Estimates from primate brain size span 4 to 520 (or 2 to 336 under a second
+  model), so there's no hard ceiling. [2] Our rings are there to help you choose. They don't measure you.
+- **How often to talk is our guess.** Kinship starts with a week, a month, and three months for the first three rings.
+  Those gaps are our design defaults, not clinical rules—and you can change them per label or per person.
+- **Sample sizes and contexts vary.** The 18-month decay study followed 25 students at one stage of life, [7] the
+  dormant-ties study examined work projects rather than casual friendships, [8] and several studies rely on Western
+  samples.
 - **Kinship itself hasn't been studied.** It's built on research about friendship. Nobody has tested yet whether the app
   strengthens one.
 
@@ -89,18 +97,32 @@ messaging app you already use, and gets out of the way.
 
 1. Holt-Lunstad J, Smith TB, Layton JB (2010). Social relationships and mortality risk: a meta-analytic review.
    *PLoS Medicine* 7, e1000316. [doi.org/10.1371/journal.pmed.1000316](https://doi.org/10.1371/journal.pmed.1000316)
-2. Zhou W-X, Sornette D, Hill RA, Dunbar RIM (2005). Discrete hierarchical organization of social group sizes.
+2. Lindenfors P, Wartel A, Lind J (2021). 'Dunbar's number' deconstructed. *Biology Letters* 17, 20210158.
+   [doi.org/10.1098/rsbl.2021.0158](https://doi.org/10.1098/rsbl.2021.0158)
+3. Saramäki J, Leicht EA, López E, Roberts SGB, Reed-Tsochas F, Dunbar RIM (2014). Persistence of social signatures in
+   human communication. *Proceedings of the National Academy of Sciences* 111(3), 942–947.
+   [doi.org/10.1073/pnas.1308540110](https://doi.org/10.1073/pnas.1308540110)
+4. Zhou W-X, Sornette D, Hill RA, Dunbar RIM (2005). Discrete hierarchical organization of social group sizes.
    *Proceedings of the Royal Society B* 272, 439–444.
    [doi.org/10.1098/rspb.2004.2970](https://doi.org/10.1098/rspb.2004.2970)
-3. Roberts SGB, Dunbar RIM (2015). Managing relationship decay: network, gender, and contextual effects.
+5. Dunbar RIM (2020). Structure and function in human and primate social networks: implications for diffusion, network
+   stability and health. *Proceedings of the Royal Society A* 476, 20200446.
+   [doi.org/10.1098/rspa.2020.0446](https://doi.org/10.1098/rspa.2020.0446)
+6. Wrzus C, Hänel M, Wagner J, Neyer FJ (2013). Social network changes and life events across the life span: a
+   meta-analysis. *Psychological Bulletin* 139(1), 53–80.
+   [doi.org/10.1037/a0028601](https://doi.org/10.1037/a0028601)
+7. Roberts SGB, Dunbar RIM (2015). Managing relationship decay: network, gender, and contextual effects.
    *Human Nature* 26, 426–450. [doi.org/10.1007/s12110-015-9242-7](https://doi.org/10.1007/s12110-015-9242-7)
-4. Aknin LB, Sandstrom GM (2024). People are surprisingly hesitant to reach out to old friends.
+8. Levin DZ, Walter J, Murnighan JK (2011). Dormant ties: the value of reconnecting.
+   *Organization Science* 22(4), 923–939. [doi.org/10.1287/orsc.1100.0576](https://doi.org/10.1287/orsc.1100.0576)
+9. Aknin LB, Sandstrom GM (2024). People are surprisingly hesitant to reach out to old friends.
    *Communications Psychology* 2, 34. [doi.org/10.1038/s44271-024-00075-8](https://doi.org/10.1038/s44271-024-00075-8)
-5. Liu PJ, Rim S, Min L, Min KE (2023). The surprise of reaching out: Appreciated more than we think.
-   *Journal of Personality and Social Psychology* 124, 754–771.
-   [doi.org/10.1037/pspi0000402](https://doi.org/10.1037/pspi0000402)
-6. Lindenfors P, Wartel A, Lind J (2021). 'Dunbar's number' deconstructed. *Biology Letters* 17, 20210158.
-   [doi.org/10.1098/rsbl.2021.0158](https://doi.org/10.1098/rsbl.2021.0158)
+10. Liu PJ, Rim S, Min L, Min KE (2023). The surprise of reaching out: Appreciated more than we think.
+    *Journal of Personality and Social Psychology* 124, 754–771.
+    [doi.org/10.1037/pspi0000402](https://doi.org/10.1037/pspi0000402)
+11. Kumar A, Epley N (2021). It's surprisingly nice to hear you: Misunderstanding the impact of communication media can
+    lead to suboptimal choices of how to connect with others. *Journal of Experimental Psychology: General* 150(3),
+    595–607. [doi.org/10.1037/xge0000962](https://doi.org/10.1037/xge0000962)
 
 ## Footer
 
@@ -116,5 +138,5 @@ messaging app you already use, and gets out of the way.
 
 ## Verification notes (2026-12-26)
 
-- **Citations:** References 1, 2, and 6 were read in full; reference 4 Methods 1–7 and Results 1–4 were verified; reference 5 was verified via APA PDF pp. 1–7 (including Tables 1–2 covering all 13 studies) and the APA summary. Copy was tightened for references 1 (`social relationships`, `average follow-up of 7.5 years`), 4 (`wanted to reconnect with, had their details at hand`), and 5 (`unexpected hello`). Reference 4's Study 7 (`53%` vs. `31%`, `n = 194`) was intentionally omitted to keep Finding 03 focused.
+- **Citations & evidence pack:** See [`research.md`](research.md) for the full three-beat evidence pack, caveats, and beat-to-product mapping. References 1, 4, and 2 were read in full; reference 9 Methods 1–7 and Results 1–4 were verified; reference 10 was verified via APA PDF pp. 1–7 (Tables 1–2); and references 3, 5, 6, 7, 8, and 11 were spot-checked against primary publisher/PubMed/PMC records on 2026-12-26.
 - **App claims:** `/` and `/privacy` were audited against `apps/mobile` 0.8.0 (SQLCipher/Keystore, XChaCha20-Poly1305 backups, Android permissions, and Bluesky public API lookups for follows, handle lookups, Germ availability, and optional recent posts). `/privacy` wording was updated for recovery codes and public Bluesky API lookups.

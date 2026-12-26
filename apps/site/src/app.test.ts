@@ -49,8 +49,11 @@ describe('kinship-site', () => {
     expect(html).toContain('over an average follow-up of 7.5 years');
     expect(html).toContain('wanted to reconnect with');
     expect(html).toContain('unexpected hello');
-    expect(html).toContain('Closeness comes in layers');
-    expect(html).toContain('Even close friendships fade without contact');
+    expect(html).toContain('Your attention is a budget, not a hard cap');
+    expect(html).toContain('4 to 520');
+    expect(html).toContain('Friendships drift unevenly—and resting ties keep their value');
+    expect(html).toContain('277 studies');
+    expect(html).toContain('177,000 people');
     expect(html).toContain('Talked lately');
     expect(html).toContain('A while ago');
     expect(html).toContain('Long quiet');
@@ -62,16 +65,27 @@ describe('kinship-site', () => {
     expect(html).toContain('https://github.com/bbthorson/kinship');
     expect(html).toContain('href="/privacy"');
     expect(html).toContain('action="/api/waitlist"');
-    expect(html).toContain('https://doi.org/10.1371/journal.pmed.1000316');
-    expect(html).toContain('https://doi.org/10.1098/rspb.2004.2970');
-    expect(html).toContain('https://doi.org/10.1007/s12110-015-9242-7');
-    expect(html).toContain('https://doi.org/10.1038/s44271-024-00075-8');
-    expect(html).toContain('https://doi.org/10.1037/pspi0000402');
-    expect(html).toContain('https://doi.org/10.1098/rsbl.2021.0158');
+    for (const doi of [
+      'https://doi.org/10.1371/journal.pmed.1000316',
+      'https://doi.org/10.1098/rsbl.2021.0158',
+      'https://doi.org/10.1073/pnas.1308540110',
+      'https://doi.org/10.1098/rspb.2004.2970',
+      'https://doi.org/10.1098/rspa.2020.0446',
+      'https://doi.org/10.1037/a0028601',
+      'https://doi.org/10.1007/s12110-015-9242-7',
+      'https://doi.org/10.1287/orsc.1100.0576',
+      'https://doi.org/10.1038/s44271-024-00075-8',
+      'https://doi.org/10.1037/pspi0000402',
+      'https://doi.org/10.1037/xge0000962',
+    ]) {
+      expect(html).toContain(doi);
+    }
     expect(html).not.toContain(' style="');
     expect(html.toLowerCase()).not.toContain('crm');
     expect(html.toLowerCase()).not.toContain('engagement');
     expect(html.toLowerCase()).not.toContain('relationship management');
+    const beforeReferences = html.split('<section id="references"')[0] ?? '';
+    expect(beforeReferences.toLowerCase()).not.toContain('network');
   });
 
   it('respects configurable site URL, repo URL, contact email, and robotsNoIndex toggle', async () => {

@@ -183,9 +183,9 @@ export function renderLandingPage(opts: { joined?: boolean; error?: string; asse
           <div class="finding-grid">
             <div class="finding-text">
               <span class="finding-num">Finding 01</span>
-              <h3>Closeness comes in layers</h3>
-              <p>Across many kinds of human groups, people gather in sizes that roughly triple: 3 to 5, then 9 to 15, then 30 to 45.${cite(2)}</p>
-              <p class="in-kinship"><strong>In ${brand}:</strong> you place people in rings of about those sizes. A full ring asks you to choose, because time is limited too.</p>
+              <h3>Your attention is a budget, not a hard cap</h3>
+              <p>Popular summaries say human brains can hold 150 friends. A 2021 re-analysis found primate brain data can't support any single number—95% estimates span 4 to 520.${cite(2)} What does hold up in real phone logs is the shape of attention: people keep a steady share of their finite time for a handful of close ties, even as individual names rotate in and out.${cite(3)} Across many human groups, those layers roughly triple in size: 3 to 5, then 9 to 15, then 30 to 45.${cite(4)}${cite(5)}</p>
+              <p class="in-kinship"><strong>In ${brand}:</strong> rings of 5, 15, and 50 aren't a score—they're a practical budget that asks who gets your limited weeks. You can adjust the usual gap for any label or person, or mark a friendship as never fading.</p>
               <div class="ring-table-wrap">
                 <table class="ring-table">
                   <caption>Ring sizes in ${brand} compared with group sizes found in research</caption>
@@ -225,9 +225,9 @@ export function renderLandingPage(opts: { joined?: boolean; error?: string; asse
         <article class="finding reveal">
           <div class="finding-text">
             <span class="finding-num">Finding 02</span>
-            <h3>Even close friendships fade without contact</h3>
-            <p>Researchers followed 25 students for 18 months as they left school for university or work. On average they grew closer to family and less close to friends, even their closest ones. Friendships given more time held up better.${cite(3)}</p>
-            <p class="in-kinship"><strong>In ${brand}:</strong> a plant goes from bloom to green to resting as time passes. Nothing dies, and nothing you've grown is lost.</p>
+            <h3>Friendships drift unevenly—and resting ties keep their value</h3>
+            <p>Across 277 studies and more than 177,000 people, friendship circles shrink from young adulthood onward—especially around moves, new jobs, and parenthood—while family circles stay steady.${cite(6)} In a smaller 18-month study of 25 students leaving school, keeping up contact buffered decline most for women, while shared activities mattered most for men.${cite(7)} The upside: quiet ties aren't gone. In a field study of reconnected work contacts, dormant ties delivered both the trust of close colleagues and fresh perspective.${cite(8)}</p>
+            <p class="in-kinship"><strong>In ${brand}:</strong> a plant goes from bloom to green to resting as time passes, and you can log calls, messages, or time spent together. Nothing dies, and nothing you've grown is lost.</p>
           </div>
           <div class="triptych">
             <figure class="specimen-card">
@@ -250,8 +250,8 @@ export function renderLandingPage(opts: { joined?: boolean; error?: string; asse
             <div class="finding-text">
               <span class="finding-num">Finding 03</span>
               <h3>We hold back, and it's more welcome than we think</h3>
-              <p>In two experiments, people picked an old friend they wanted to reconnect with, had their details at hand, and were given time to send a message. Only 28% and 37% sent it.${cite(4)} In other experiments, people underestimated how much an unexpected hello would be appreciated—especially when it came out of the blue.${cite(5)}</p>
-              <p class="in-kinship"><strong>In ${brand}:</strong> home suggests a person or two, with call and message buttons right there. The distance between meaning to and doing it is one tap.</p>
+              <p>In two experiments, people picked an old friend they wanted to reconnect with, had their details at hand, and were given time to send a message. Only 28% and 37% sent it—though warming up with a quick note to a current friend made reaching out easier.${cite(9)} Yet other experiments found people underestimated how much an unexpected hello would be appreciated—especially when it came out of the blue${cite(10)}—and voice calls often felt warmer and more connecting than people expected compared with text.${cite(11)}</p>
+              <p class="in-kinship"><strong>In ${brand}:</strong> home suggests a person or two, with Call right beside Message and a note on what to ask next time. The distance between meaning to and doing it is one tap.</p>
             </div>
             <figure class="chart-card">
               <figcaption class="chart-title">People asked to write to an old friend</figcaption>
@@ -370,15 +370,15 @@ export function renderLandingPage(opts: { joined?: boolean; error?: string; asse
         <ul class="limits-grid reveal">
           <li>
             <h3>There's no magic number of friends.</h3>
-            <p>You may have heard that people can keep up with 150. A 2021 study found the method behind that figure can't support any single number.${cite(6)} Our rings are there to help you choose. They don't measure you.</p>
+            <p>Estimates from primate brain size span 4 to 520 (or 2 to 336 under a second model), so there's no hard ceiling.${cite(2)} Our rings are there to help you choose. They don't measure you.</p>
           </li>
           <li>
             <h3>How often to talk is our guess.</h3>
-            <p>${brand} starts with a week, a month and three months for the first three rings. Those gaps are ours, not from a study.</p>
+            <p>${brand} starts with a week, a month, and three months for the first three rings. Those gaps are our design defaults, not clinical rules—and you can change them per label or per person.</p>
           </li>
           <li>
-            <h3>Some of these studies are small.</h3>
-            <p>The one on fading friendships followed 25 students at one point in their lives. Yours may work differently.</p>
+            <h3>Sample sizes and contexts vary.</h3>
+            <p>The 18-month decay study followed 25 students at one stage of life,${cite(7)} the dormant-ties study examined work projects rather than casual friendships,${cite(8)} and several studies rely on Western samples.</p>
           </li>
           <li>
             <h3>${brand} itself hasn't been studied.</h3>
@@ -393,11 +393,16 @@ export function renderLandingPage(opts: { joined?: boolean; error?: string; asse
         <h2>References</h2>
         <ol class="ref-list">
           <li id="ref-1">Holt-Lunstad J, Smith TB, Layton JB (2010). Social relationships and mortality risk: a meta-analytic review. <cite>PLoS Medicine</cite> 7, e1000316. <a href="https://doi.org/10.1371/journal.pmed.1000316">doi.org/10.1371/journal.pmed.1000316</a></li>
-          <li id="ref-2">Zhou W-X, Sornette D, Hill RA, Dunbar RIM (2005). Discrete hierarchical organization of social group sizes. <cite>Proceedings of the Royal Society B</cite> 272, 439–444. <a href="https://doi.org/10.1098/rspb.2004.2970">doi.org/10.1098/rspb.2004.2970</a></li>
-          <li id="ref-3">Roberts SGB, Dunbar RIM (2015). Managing relationship decay: network, gender, and contextual effects. <cite>Human Nature</cite> 26, 426–450. <a href="https://doi.org/10.1007/s12110-015-9242-7">doi.org/10.1007/s12110-015-9242-7</a></li>
-          <li id="ref-4">Aknin LB, Sandstrom GM (2024). People are surprisingly hesitant to reach out to old friends. <cite>Communications Psychology</cite> 2, 34. <a href="https://doi.org/10.1038/s44271-024-00075-8">doi.org/10.1038/s44271-024-00075-8</a></li>
-          <li id="ref-5">Liu PJ, Rim S, Min L, Min KE (2023). The surprise of reaching out: Appreciated more than we think. <cite>Journal of Personality and Social Psychology</cite> 124, 754–771. <a href="https://doi.org/10.1037/pspi0000402">doi.org/10.1037/pspi0000402</a></li>
-          <li id="ref-6">Lindenfors P, Wartel A, Lind J (2021). 'Dunbar's number' deconstructed. <cite>Biology Letters</cite> 17, 20210158. <a href="https://doi.org/10.1098/rsbl.2021.0158">doi.org/10.1098/rsbl.2021.0158</a></li>
+          <li id="ref-2">Lindenfors P, Wartel A, Lind J (2021). 'Dunbar's number' deconstructed. <cite>Biology Letters</cite> 17, 20210158. <a href="https://doi.org/10.1098/rsbl.2021.0158">doi.org/10.1098/rsbl.2021.0158</a></li>
+          <li id="ref-3">Saramäki J, Leicht EA, López E, Roberts SGB, Reed-Tsochas F, Dunbar RIM (2014). Persistence of social signatures in human communication. <cite>Proceedings of the National Academy of Sciences</cite> 111(3), 942–947. <a href="https://doi.org/10.1073/pnas.1308540110">doi.org/10.1073/pnas.1308540110</a></li>
+          <li id="ref-4">Zhou W-X, Sornette D, Hill RA, Dunbar RIM (2005). Discrete hierarchical organization of social group sizes. <cite>Proceedings of the Royal Society B</cite> 272, 439–444. <a href="https://doi.org/10.1098/rspb.2004.2970">doi.org/10.1098/rspb.2004.2970</a></li>
+          <li id="ref-5">Dunbar RIM (2020). Structure and function in human and primate social networks: implications for diffusion, network stability and health. <cite>Proceedings of the Royal Society A</cite> 476, 20200446. <a href="https://doi.org/10.1098/rspa.2020.0446">doi.org/10.1098/rspa.2020.0446</a></li>
+          <li id="ref-6">Wrzus C, Hänel M, Wagner J, Neyer FJ (2013). Social network changes and life events across the life span: a meta-analysis. <cite>Psychological Bulletin</cite> 139(1), 53–80. <a href="https://doi.org/10.1037/a0028601">doi.org/10.1037/a0028601</a></li>
+          <li id="ref-7">Roberts SGB, Dunbar RIM (2015). Managing relationship decay: network, gender, and contextual effects. <cite>Human Nature</cite> 26, 426–450. <a href="https://doi.org/10.1007/s12110-015-9242-7">doi.org/10.1007/s12110-015-9242-7</a></li>
+          <li id="ref-8">Levin DZ, Walter J, Murnighan JK (2011). Dormant ties: the value of reconnecting. <cite>Organization Science</cite> 22(4), 923–939. <a href="https://doi.org/10.1287/orsc.1100.0576">doi.org/10.1287/orsc.1100.0576</a></li>
+          <li id="ref-9">Aknin LB, Sandstrom GM (2024). People are surprisingly hesitant to reach out to old friends. <cite>Communications Psychology</cite> 2, 34. <a href="https://doi.org/10.1038/s44271-024-00075-8">doi.org/10.1038/s44271-024-00075-8</a></li>
+          <li id="ref-10">Liu PJ, Rim S, Min L, Min KE (2023). The surprise of reaching out: Appreciated more than we think. <cite>Journal of Personality and Social Psychology</cite> 124, 754–771. <a href="https://doi.org/10.1037/pspi0000402">doi.org/10.1037/pspi0000402</a></li>
+          <li id="ref-11">Kumar A, Epley N (2021). It's surprisingly nice to hear you: Misunderstanding the impact of communication media can lead to suboptimal choices of how to connect with others. <cite>Journal of Experimental Psychology: General</cite> 150(3), 595–607. <a href="https://doi.org/10.1037/xge0000962">doi.org/10.1037/xge0000962</a></li>
         </ol>
       </div>
     </section>

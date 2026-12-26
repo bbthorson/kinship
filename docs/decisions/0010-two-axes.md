@@ -72,9 +72,11 @@ sharing something must always be its own choice.
 
 ## Still open
 
-1. **Is family a ground or something more?** One study of 25 students (Roberts and Dunbar, 2011) found family ties
-   less sensitive to a drop in contact than friendships. Read the paper, not only its summary, before giving
-   family a longer default. Today no label has a default rhythm.
+1. **Is family a ground or something more?** One study of 25 students (Roberts and Dunbar, 2011; see also the 2015
+   follow-up on 25 analyzed participants and Wrzus et al., 2013's meta-analysis of 277 studies in
+   [`../research.md`](../research.md)) found family ties remain steadier across adulthood and less sensitive to a drop
+   in contact than friendships. Read the paper, not only its summary, before giving family a longer default. Today no
+   label has a default rhythm.
 2. **The numbers.** The ring intervals (7, 30 and 90 days), four times for resting, and 1, 5 and 15 days for growth
    are all guesses, to be changed after living with them.
 3. **Built 2026-12-26:** one person's own rhythm (`half_life_set`), evergreen (`evergreen_set`), and a birthday on the plant.
