@@ -45,7 +45,10 @@ describe('kinship-site', () => {
     expect(html).toContain('data-callout="b"');
     expect(html).toContain('data-callout="c"');
     expect(html).toContain('data-callout="d"');
-    expect(html).toContain('50% higher odds of survival for people with stronger relationships');
+    expect(html).toContain('50% higher odds of survival for people with stronger social relationships');
+    expect(html).toContain('over an average follow-up of 7.5 years');
+    expect(html).toContain('wanted to reconnect with');
+    expect(html).toContain('unexpected hello');
     expect(html).toContain('Closeness comes in layers');
     expect(html).toContain('Even close friendships fade without contact');
     expect(html).toContain('Talked lately');
@@ -110,7 +113,10 @@ describe('kinship-site', () => {
     const html = await res.text();
     expect(html).toContain('SQLCipher');
     expect(html).toContain('XChaCha20-Poly1305');
+    expect(html).toContain('We never see your backup files');
     expect(html).toContain('app.bsky.contact.getMatches');
+    expect(html).toContain('public Bluesky follow list');
+    expect(html).toContain("queries Bluesky's public API");
     expect(html).toContain('Cloudflare D1');
     expect(html).toContain('never post your email address publicly');
   });

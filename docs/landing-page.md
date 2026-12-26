@@ -21,9 +21,9 @@ Button: **Read the research**. Beside it: In development for Android
 - *c* **Its bloom** is how recently you talked. After a long gap the plant rests, and a call brings it back.
 - *d* **Where it stands** is closeness. Your closest people are at the front.
 
-## 50% higher odds of survival for people with stronger relationships
+## 50% higher odds of survival for people with stronger social relationships
 
-That's the average across 148 studies and 308,849 people, over each study's follow-up period. [1] It's a link, not proof
+That's the average across 148 studies and 308,849 people, over an average follow-up of 7.5 years. [1] It's a link, not proof
 that friendship lengthens a life. The authors found it comparable to well-established risks for early death.
 
 ## Three findings behind the app
@@ -53,9 +53,9 @@ Picture captions: Talked lately / A while ago / Long quiet
 
 ### We hold back, and it's more welcome than we think
 
-In two experiments, people picked an old friend they'd be happy to hear from again, and were given time to write. Only
-28% and 37% sent the message. [4] In other experiments, people consistently underestimated how much a hello would be
-appreciated. [5]
+In two experiments, people picked an old friend they wanted to reconnect with, had their details at hand, and were given
+time to send a message. Only 28% and 37% sent it. [4] In other experiments, people underestimated how much an unexpected
+hello would be appreciated—especially when it came out of the blue. [5]
 
 **In Kinship:** home suggests a person or two, with call and message buttons right there. The distance between meaning
 to and doing it is one tap.
@@ -110,9 +110,11 @@ messaging app you already use, and gets out of the way.
 
 ## Before it goes live
 
-- **Read references 1, 2, 5 and 6 in full.** Only 3 and 4 have been. Reading those two changed what the page says.
-- **Settle the name**, and keep the page out of search engines until then.
+- **Settle the name**, and keep the page out of search engines (`ROBOTS_NOINDEX = "true"`) until then.
 - **Finalize the privacy policy.** Draft privacy notes are live at `/privacy`; review and add a direct removal email (`CONTACT_EMAIL` in `apps/site/wrangler.jsonc`) before launch.
-- **Check every claim about the app** against the version people can install.
-- **Decide on one more experiment from reference 4:** after three minutes messaging current friends, 53% wrote to an old
-  friend, against 31% after browsing social media (194 people).
+- **Re-check app claims against the release build** before public Android launch (audited against `apps/mobile` 0.8.0 on 2026-12-26).
+
+## Verification notes (2026-12-26)
+
+- **Citations:** References 1, 2, and 6 were read in full; reference 4 Methods 1–7 and Results 1–4 were verified; reference 5 was verified via APA PDF pp. 1–7 (including Tables 1–2 covering all 13 studies) and the APA summary. Copy was tightened for references 1 (`social relationships`, `average follow-up of 7.5 years`), 4 (`wanted to reconnect with, had their details at hand`), and 5 (`unexpected hello`). Reference 4's Study 7 (`53%` vs. `31%`, `n = 194`) was intentionally omitted to keep Finding 03 focused.
+- **App claims:** `/` and `/privacy` were audited against `apps/mobile` 0.8.0 (SQLCipher/Keystore, XChaCha20-Poly1305 backups, Android permissions, and Bluesky public API lookups for follows, handle lookups, Germ availability, and optional recent posts). `/privacy` wording was updated for recovery codes and public Bluesky API lookups.

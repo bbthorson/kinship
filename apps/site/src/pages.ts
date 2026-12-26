@@ -165,8 +165,8 @@ export function renderLandingPage(opts: { joined?: boolean; error?: string; asse
         <div class="stat-layout reveal">
           <p class="stat-figure" aria-hidden="true">50%</p>
           <div class="stat-body">
-            <h2>50% higher odds of survival for people with stronger relationships</h2>
-            <p>That's the average across 148 studies and 308,849 people, over each study's follow-up period.${cite(1)} It's a link, not proof that friendship lengthens a life. The authors found it comparable to well-established risks for early death.</p>
+            <h2>50% higher odds of survival for people with stronger social relationships</h2>
+            <p>That's the average across 148 studies and 308,849 people, over an average follow-up of 7.5 years.${cite(1)} It's a link, not proof that friendship lengthens a life. The authors found it comparable to well-established risks for early death.</p>
           </div>
         </div>
       </div>
@@ -250,7 +250,7 @@ export function renderLandingPage(opts: { joined?: boolean; error?: string; asse
             <div class="finding-text">
               <span class="finding-num">Finding 03</span>
               <h3>We hold back, and it's more welcome than we think</h3>
-              <p>In two experiments, people picked an old friend they'd be happy to hear from again, and were given time to write. Only 28% and 37% sent the message.${cite(4)} In other experiments, people consistently underestimated how much a hello would be appreciated.${cite(5)}</p>
+              <p>In two experiments, people picked an old friend they wanted to reconnect with, had their details at hand, and were given time to send a message. Only 28% and 37% sent it.${cite(4)} In other experiments, people underestimated how much an unexpected hello would be appreciated—especially when it came out of the blue.${cite(5)}</p>
               <p class="in-kinship"><strong>In ${brand}:</strong> home suggests a person or two, with call and message buttons right there. The distance between meaning to and doing it is one tap.</p>
             </div>
             <figure class="chart-card">
@@ -442,7 +442,7 @@ export function renderPrivacyPage(opts: { assetVersion: string; config?: SiteCon
             <ul>
               <li><strong>Your contacts stay on your phone.</strong> ${brand} reads and edits the contacts already in Android's contacts database. It doesn't move them to our servers, and uninstalling ${brand} leaves your contacts intact.</li>
               <li><strong>Everything ${brand} adds is encrypted on device.</strong> Your rings, private labels, logged talks, and notes live in an encrypted SQLite database (SQLCipher) whose key stays in Android's Keystore.</li>
-              <li><strong>Backups stay yours.</strong> Encrypted backup files use XChaCha20-Poly1305 with a recovery code generated on your phone. ${brand} never sees your backup files or recovery code and can't recover a lost code.</li>
+              <li><strong>Backups stay yours.</strong> Encrypted backup files use XChaCha20-Poly1305 with a recovery code generated on your phone. We never see your backup files or recovery code and can't recover a lost code.</li>
               <li><strong>No call log or message reading.</strong> ${brand} never asks for permission to read your call log, messages, or notifications.</li>
             </ul>
           </section>
@@ -452,8 +452,8 @@ export function renderPrivacyPage(opts: { assetVersion: string; config?: SiteCon
             <p>You don't need an account to use ${brand}. If you choose to sign in with an AT Protocol account (such as Bluesky), this domain serves the public metadata file at <a href="/oauth-client-metadata.json"><code>/oauth-client-metadata.json</code></a> that identifies the app during sign-in.</p>
             <ul>
               <li><strong>One permission.</strong> ${brand} asks only for <code>app.bsky.contact.getMatches</code> so it can read matches Bluesky's Find Friends has already made. It can't post, follow, or change anything on your account.</li>
-              <li><strong>No contact uploads.</strong> ${brand} compares names on your phone and asks you to confirm each link. It never uploads your phone contacts to Bluesky.</li>
-              <li><strong>Recent posts (optional).</strong> When enabled, opening a linked person's page asks Bluesky's public API for up to two of their newest posts without sending your sign-in. You can turn this off in Settings.</li>
+              <li><strong>No contact uploads.</strong> To find people you know, ${brand} reads your Find Friends matches and your public Bluesky follow list, compares names on your phone, and asks you to confirm each link. It never uploads your phone contacts to Bluesky.</li>
+              <li><strong>Public Bluesky lookups.</strong> Linking someone by handle, checking whether they accept Germ messages, or loading up to two of their newest posts (when enabled in Settings) queries Bluesky's public API without sending your sign-in.</li>
             </ul>
           </section>
 
