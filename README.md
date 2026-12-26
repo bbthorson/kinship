@@ -1,8 +1,9 @@
 # Kinship
 
 A portable contact layer and a relationship-gardening engine on AT Protocol Spaces. The first client
-is an Android app that replaces the phone's contacts app. "Kinship" and `app.kinship.*` are working names; this may
-end up as a Vox Pop feature (`docs/open-questions.md` § Naming).
+is an Android app that replaces the phone's contacts app. "Kinship" and `app.kinship.*` are working names
+(`docs/open-questions.md` § Naming). The brand is in [`docs/brand.md`](docs/brand.md) and the landing page copy in
+[`docs/landing-page.md`](docs/landing-page.md).
 The product spec is [`docs/prd.md`](docs/prd.md); what it leaves open is
 [`docs/open-questions.md`](docs/open-questions.md).
 

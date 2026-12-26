@@ -30,10 +30,9 @@ Vox Pop's `specs/organizations.md` § 5 (checked 2026-11-14) and the [space sync
 ## Open
 
 ### Naming
-Undecided, and this may become a Vox Pop feature rather than its own brand. `app.kinship.*` and
-"Kinship" are **working names**. Lexicon ids are permanent once published, so the namespace must be
-decided before Phase 1 publishes anything. If this becomes part of Vox Pop, the natural namespace
-is `audio.voxpop.contact.*` under the domain Vox Pop already holds. Until then, code refers to
+It's its own brand, not a Vox Pop feature (decided 2026-12-25, [`brand.md`](brand.md)), but the name is undecided:
+`app.kinship.*` and "Kinship" are **working names**. Lexicon ids are permanent once published, so the namespace must be
+decided before Phase 1 publishes anything. Until then, code refers to
 NSIDs only through `packages/core/src/nsid.ts`, so a rename touches that file and the lexicon JSON.
 
 ### Beta specifics, checked 2026-12-25
