@@ -40,6 +40,7 @@ export const BROKER_METHOD = {
   listRequests: `${NS}.broker.listRequests`,
   decideRequest: `${NS}.broker.decideRequest`,
   revoke: `${NS}.broker.revoke`,
+  listAllowlist: `${NS}.broker.listAllowlist`,
   watchSpaces: `${NS}.broker.watchSpaces`,
   listChanges: `${NS}.broker.listChanges`,
   ackChanges: `${NS}.broker.ackChanges`,

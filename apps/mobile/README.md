@@ -55,6 +55,8 @@ Use `@atproto/lex-space`; none of this is built yet.
   `POST /api/v1/changes/ack` with the items exactly as listed.
 - **Revoke** with `POST /api/v1/revocations`. No PDS call is needed. The other person can keep reading for
   about 10 minutes, so don't say "immediately".
+- **List who has access** with `GET /api/v1/allowlist` (optional `space` / `did` filter, paginated in
+  pages of up to 100 via `cursor`) for a "who can see this" screen and migrating a space to `memberspace`.
 - **`SpaceNotFound`** on a contact's space means it was revoked or deleted: stop updating that contact.
 
 ## Adopting the packages in Vox Pop

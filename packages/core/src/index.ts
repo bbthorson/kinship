@@ -1,3 +1,4 @@
+export * from './allowlist';
 export * from './grant-ledger';
 export * from './invite';
 export * from './sealed-vcf';

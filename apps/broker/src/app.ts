@@ -1,6 +1,7 @@
 import {
-  AckChangesSchema, ATPROTO_METHOD, BROKER_METHOD, CreateInviteSchema, CreateWatchesSchema, DeviceIdSchema, DidSchema, type Invite,
-  MAX_CHANGES, parseSpaceRef, ShareableSpaceRefSchema,
+  AckChangesSchema, ATPROTO_METHOD, BROKER_METHOD, CreateInviteSchema, CreateWatchesSchema, DeviceIdSchema, DidSchema,
+  encodeAllowlistCursor, type Invite, ListAllowlistQuerySchema, MAX_ALLOWLIST_LIMIT, MAX_CHANGES, parseSpaceRef,
+  RevokeSpacesSchema, ShareableSpaceRefSchema,
 } from '@kinship/core';
 import { type Context, Hono } from 'hono';
 import { z } from 'zod';
@@ -171,12 +172,41 @@ export function createApp(deps: AppDeps) {
   // answers from, so this is the whole revocation: the recipient's current
   // credential runs out (10 minutes by default) and they can't get another.
   app.post('/api/v1/revocations', requireDid(BROKER_METHOD.revoke), async (c) => {
-    const body = z
-      .object({ did: DidSchema, spaceRefs: z.array(ShareableSpaceRefSchema).min(1).max(32) })
-      .safeParse(await c.req.json().catch(() => null));
+    const body = RevokeSpacesSchema.safeParse(await c.req.json().catch(() => null));
     if (!body.success) return fail(c, 400, body.error.message, 'INVALID_INPUT');
+    if (body.data.spaceRefs.some((r) => parseSpaceRef(r)?.authority !== c.get('did'))) {
+      return fail(c, 403, 'you can only revoke your own spaces', 'NOT_SPACE_AUTHORITY');
+    }
     await deps.store.disallow(c.get('did'), body.data.spaceRefs, body.data.did, now());
     return ok(c, { revoked: body.data.spaceRefs });
+  });
+
+  // Who can currently read the caller's spaces, for a "who can see this" screen
+  // and migrating a space to member spaces (decision 0003).
+  app.get('/api/v1/allowlist', requireDid(BROKER_METHOD.listAllowlist), async (c) => {
+    const parsed = ListAllowlistQuerySchema.safeParse({
+      space: c.req.query('space'),
+      did: c.req.query('did'),
+      limit: c.req.query('limit'),
+      cursor: c.req.query('cursor'),
+    });
+    if (!parsed.success) return fail(c, 400, parsed.error.message, 'INVALID_INPUT');
+    const issuerDid = c.get('did');
+    const { space, did, cursor } = parsed.data;
+    if (space && parseSpaceRef(space)?.authority !== issuerDid) {
+      return fail(c, 403, 'you can only inspect your own spaces', 'NOT_SPACE_AUTHORITY');
+    }
+    if (cursor && parseSpaceRef(cursor.spaceRef)?.authority !== issuerDid) {
+      return fail(c, 400, 'cursor does not belong to this issuer', 'INVALID_INPUT');
+    }
+    const limit = parsed.data.limit ?? MAX_ALLOWLIST_LIMIT;
+    const rows = await deps.store.listAllowlist(issuerDid, { spaceRef: space, did, after: cursor, limit: limit + 1 });
+    const hasMore = rows.length > limit;
+    const items = hasMore ? rows.slice(0, limit) : rows;
+    const last = items[items.length - 1];
+    const nextCursor = hasMore && last ? encodeAllowlistCursor({ spaceRef: last.spaceRef, did: last.did }) : null;
+    c.header('cache-control', 'no-store');
+    return ok(c, { items, nextCursor });
   });
 
   // A recipient's device asks for a notify token per space (decision 0002). It
