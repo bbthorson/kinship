@@ -47,7 +47,12 @@ const DetailRow = SummaryRow.extend({
 });
 
 export type ContactSummary = z.infer<typeof SummaryRow> & { displayName: string; dates: DatedEntry[] };
-export type ContactDetail = z.infer<typeof DetailRow> & { displayName: string };
+export type ContactDetail = Omit<z.infer<typeof DetailRow>, 'note' | 'jobTitle' | 'department'> & {
+  displayName: string;
+  /** Each account's copy can have its own. */
+  notes: string[];
+  works: string[];
+};
 
 function displayName(c: z.infer<typeof SummaryRow>): string {
   return c.fullName ?? c.company ?? c.phones.find((p) => p.number)?.number ?? c.emails.find((e) => e.address)?.address ?? 'No name';
@@ -77,10 +82,14 @@ const sameFields = (a: { id: string }, b: { id: string }): boolean => JSON.strin
 export function parseDetail(id: string, row: unknown): ContactDetail | null {
   const r = DetailRow.safeParse(typeof row === 'object' && row !== null ? { ...row, id } : row);
   if (!r.success) return null;
-  const c = r.data;
+  const { note, jobTitle, department, ...c } = r.data;
+  const work = [jobTitle, department, c.company].filter(Boolean).join(', ');
+  return withoutRepeats({ ...c, displayName: displayName(c), notes: note ? [note] : [], works: work ? [work] : [] });
+}
+
+export function withoutRepeats(c: ContactDetail): ContactDetail {
   return {
     ...c,
-    displayName: displayName(c),
     // Android joins one person's entries from every account, so details repeat.
     phones: uniqueBy(c.phones, (a, b) => samePhone(a.number ?? '', b.number ?? '')),
     emails: uniqueBy(c.emails, (a, b) => emailKey(a.address ?? '') === emailKey(b.address ?? '')),

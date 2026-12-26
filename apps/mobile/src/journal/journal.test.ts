@@ -3,8 +3,8 @@ import type { VaultContact, VaultGround } from '@kinship/core';
 import { DAY_MS, type DunbarEvent } from '@kinship/dunbar';
 import { describe, expect, it } from 'vitest';
 import { parseSummaries } from '../contacts/model';
-import { buildJournal, describeWhen, type EventDraft, planRing, planSnooze, planTalk, ringMembers } from './journal';
-import { matchPeople, staleDetails } from './match';
+import { buildJournal, describeWhen, personAfterMerge, type EventDraft, planRing, planSnooze, planTalk, ringMembers } from './journal';
+import { afterMerge, detailsOf, matchPeople, staleDetails } from './match';
 import { interactions, LOGGABLE, picked, pickedAlgorithm } from './setup';
 import { BackupContentSchema, type Db, JournalStore, toBackupContent } from './store';
 
@@ -209,5 +209,55 @@ describe('JournalStore', () => {
     await store.setDismissedAccounts(['did:plc:a']);
     expect(await store.dismissedAccounts()).toEqual(['did:plc:a']);
     expect(await store.recoveryCode()).toBe('ABCD');
+  });
+});
+
+describe('merging two contacts', () => {
+  const before = contacts(contact('7', 'Sarah Bell', '4145550142'), contact('8', 'Sis', '4145550143'));
+  const both = contacts({ ...contact('7', 'Sarah Bell'), phones: [{ id: 'p', label: 'mobile', number: '4145550142' }, { id: 'q', label: 'mobile', number: '4145550143' }] });
+  const people = [person(1, 'Sarah Bell', { nativeId: '7', phones: ['4145550142'], next: 'The move' }), person(2, 'Sis', { nativeId: '8', phones: ['4145550143'], account: { did: 'did:plc:sis', handle: 'sis.example' } })];
+  const inRing = planRing(new Map(), uuid(1), 'support', NOW - 9 * DAY_MS);
+  const events = stamp([...(inRing.ok ? inRing.events : []), ...planTalk(new Map(), uuid(2), 'call', NOW - 2 * DAY_MS, NOW - 2 * DAY_MS)]);
+
+  it('shows beforehand exactly what comes out', () => {
+    const [merged] = both;
+    if (!merged) throw new Error('unreachable');
+    const shown = personAfterMerge({ people, events, grounds: [] }, before, ['7', '8'], merged, NOW);
+    // Logging a first talk with "Sis" must not take Sarah out of her ring.
+    expect(shown).toMatchObject({ ring: 'support', next: 'The move', lastTalkedAt: NOW - 2 * DAY_MS, account: { handle: 'sis.example' } });
+    const after = people.map((p) => afterMerge(p, merged));
+    expect(buildJournal(after, events, both, NOW).people.get('7')).toEqual(shown);
+  });
+
+  it('gives each their own records back after an undo, even with new ids', () => {
+    const [merged] = both;
+    if (!merged) throw new Error('unreachable');
+    const apart = contacts(contact('21', 'Sarah Bell', '4145550142'), contact('22', 'Sis', '4145550143'));
+    const after = people.map((p) => afterMerge(p, merged)).map((p, i) => ({ ...p, ...(apart[i] ? detailsOf(apart[i]) : {}) }));
+    const j = buildJournal(after, events, apart, NOW);
+    expect(j.people.get('21')).toMatchObject({ ring: 'support', next: 'The move', lastTalkedAt: undefined });
+    expect(j.people.get('22')).toMatchObject({ ring: 'dormant', lastTalkedAt: NOW - 2 * DAY_MS });
+  });
+
+  it('still finds someone known only by name after they are merged under another', () => {
+    const [merged] = both;
+    if (!merged) throw new Error('unreachable');
+    const sis = afterMerge(person(2, 'Sis', { nativeId: '8' }), merged);
+    expect(matchPeople([sis], both).contactOf.get(sis.id)?.id).toBe('7');
+  });
+
+  it('keeps merges and answers in the encrypted store, out of backups', async () => {
+    const db = new DatabaseSync(':memory:');
+    const store = await JournalStore.open({
+      exec: async (sql) => db.exec(sql),
+      run: async (sql, params) => void db.prepare(sql).run(...params),
+      all: async (sql) => db.prepare(sql).all(),
+    });
+    expect([await store.merges(), await store.notSame()]).toEqual([[], []]);
+    const merge = { id: uuid(9), parts: [{ raws: ['1', '2'], nameRow: '10', people: [uuid(1)] }, { raws: ['3'], nameRow: null, people: [] }] };
+    await store.setMerges([merge]);
+    await store.setNotSame(['7|8']);
+    expect([await store.merges(), await store.notSame()]).toEqual([[merge], ['7|8']]);
+    expect(Object.keys(toBackupContent(await store.load())).sort()).toEqual(['events', 'grounds', 'people']);
   });
 });

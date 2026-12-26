@@ -174,5 +174,53 @@ class ContactStoreTest {
     assertEquals("Ruth", displayName(id))
   }
 
+  private fun part(raw: String) = Part(listOf(raw), store.read(contactOf(raw))!!.row(NAME, raw).id)
+
+  @Test fun joinsContactsWithoutChangingThemAndTakesItBack() {
+    val parts = listOf(raw("com.google", name("Sarah", "Bell"), phone("4145550142")), raw("com.google", name("Sis", "Mobile"), phone("4145550142")), raw(null, name("Sarah", "B"), phone("4145550199")))
+    val before = parts.map { store.read(contactOf(it))!! }
+    val names = parts.map { displayName(contactOf(it)) }
+    assertEquals(3, parts.map(::contactOf).toSet().size)
+    val plan = parts.map(::part)
+    val id = store.join(plan, plan[0].nameRow)
+    assertEquals(setOf(id), parts.map(::contactOf).toSet())
+    assertEquals("Sarah Bell", displayName(id))
+    assertEquals(before.flatMap { it.raws }.flatMap { it.rows }.toSet(), store.read(id)!!.raws.flatMap { it.rows }.toSet())
+    val apart = store.separate(plan)
+    assertEquals(3, apart.toSet().size)
+    assertEquals(names, apart.map { displayName(it!!) })
+    assertEquals(before.map { b -> b.raws.map { it.rows } }, apart.map { a -> store.read(a!!)!!.raws.map { it.rows } })
+    // It can be done again after an undo.
+    assertEquals("Sis Mobile", displayName(store.join(plan, plan[1].nameRow)))
+  }
+
+  @Test fun keepsAnAppsCopyWithItsOwnContactWhenTakenBack() {
+    val own = raw("com.google", name("Nora", "Whitfield"), phone("4145550142"))
+    val app = raw("com.whatsapp", name("Nora", "W"), phone("4145550142"))
+    join(own, app)
+    val other = raw("com.google", name("Nora", "Work"), phone("4145550177"))
+    val shown = displayName(contactOf(own))
+    val first = store.read(contactOf(own))!!
+    val plan = listOf(Part(listOf(own, app), first.row(NAME, first.nameRawId!!).id), part(other))
+    val id = store.join(plan, plan[1].nameRow)
+    assertEquals("Nora Work", displayName(id))
+    val apart = store.separate(plan)
+    assertEquals(contactOf(own), contactOf(app))
+    assertNotEquals(contactOf(own), contactOf(other))
+    assertEquals(listOf(contactOf(own), contactOf(other)), apart)
+    if (first.nameRawId == own) assertEquals(shown, displayName(contactOf(own)))
+  }
+
+  @Test fun takesBackAJoinWhenOneContactIsGone() {
+    val parts = listOf(raw(null, name("Jun", "Park")), raw(null, name("June", "Parker")))
+    val plan = parts.map(::part)
+    val json = ContactJson(store)
+    val text = """{"parts":[{"raws":["${parts[0]}"],"nameRow":"${plan[0].nameRow}"},{"raws":["${parts[1]}"],"nameRow":null}],"nameRow":null}"""
+    json.join(text)
+    resolver.delete(ContentUris.withAppendedId(RawContacts.CONTENT_URI, parts[1].toLong()), null, null)
+    assertEquals("[\"${contactOf(parts[0])}\",null]", json.separate(text))
+    assertThrows(ChangedMeanwhileException::class.java) { json.join(text) }
+  }
+
   @Test fun saysAMissingContactIsMissing() = assertNull(store.read("999999999"))
 }

@@ -56,7 +56,17 @@ const MIGRATIONS = [
   `CREATE TABLE ground (id TEXT PRIMARY KEY, updated_at INTEGER NOT NULL, json TEXT);`,
 ];
 
-type Setting = 'last_backup_at' | 'recovery_code' | 'dismissed_accounts' | 'welcomed';
+type Setting = 'last_backup_at' | 'recovery_code' | 'dismissed_accounts' | 'welcomed' | 'merges' | 'not_same';
+
+/**
+ * A merge made here, kept so it can be taken back. The ids are Android's, so
+ * this stays on the phone and out of backups.
+ */
+const MergeSchema = z.object({
+  id: z.string(),
+  parts: z.array(z.object({ raws: z.array(z.string()), nameRow: z.string().nullable(), /** Kinship ids. */ people: z.array(z.string()) })),
+});
+export type Merge = z.infer<typeof MergeSchema>;
 
 /** Kinship's own records on this phone. The database file itself is encrypted (`db.ts`). */
 export class JournalStore {
@@ -172,6 +182,20 @@ export class JournalStore {
   }
 
   setDismissedAccounts = (dids: readonly string[]): Promise<void> => this.setSetting('dismissed_accounts', JSON.stringify(dids));
+
+  /** Newest last. */
+  async merges(): Promise<Merge[]> {
+    return Json.pipe(z.array(MergeSchema)).optional().parse(await this.setting('merges')) ?? [];
+  }
+
+  setMerges = (merges: readonly Merge[]): Promise<void> => this.setSetting('merges', JSON.stringify(merges));
+
+  /** Pairs of contacts the user said are different people. */
+  async notSame(): Promise<string[]> {
+    return Json.pipe(z.array(z.string())).optional().parse(await this.setting('not_same')) ?? [];
+  }
+
+  setNotSame = (pairs: readonly string[]): Promise<void> => this.setSetting('not_same', JSON.stringify(pairs));
 
   /** Whether the first-run screens are done with. */
   welcomed = async (): Promise<boolean> => (await this.setting('welcomed')) !== undefined;

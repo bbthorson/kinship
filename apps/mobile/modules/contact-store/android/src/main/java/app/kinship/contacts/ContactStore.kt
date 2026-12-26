@@ -10,6 +10,7 @@ import android.database.Cursor
 import android.net.Uri
 import android.os.Build
 import android.provider.ContactsContract
+import android.provider.ContactsContract.AggregationExceptions
 import android.provider.ContactsContract.CommonDataKinds
 import android.provider.ContactsContract.Contacts
 import android.provider.ContactsContract.Data
@@ -26,6 +27,9 @@ data class Row(val id: String, val mime: String, val canWrite: Boolean, val valu
 
 /** One account's copy of a person. Android shows several joined copies as one contact. */
 data class RawContact(val id: String, val version: String, val accountType: String?, val accountName: String?, val canWrite: Boolean, val rows: List<Row>)
+
+/** One of the contacts in a merge: its copies, and the entry that gives its name. */
+data class Part(val raws: List<String>, val nameRow: String?)
 
 data class StoredContact(val nameRawId: String?, val raws: List<RawContact>)
 
@@ -109,6 +113,50 @@ class ContactStore(private val context: Context) {
     return contactOf(rawId) ?: throw IllegalStateException("Android returned no contact")
   }
 
+  /**
+   * Shows several contacts as one, under the name in `nameRow`. Nothing is
+   * deleted or rewritten: Android only notes that they belong together.
+   */
+  fun join(parts: List<Part>, nameRow: String?): String {
+    val raws = parts.flatMap { it.raws }
+    require(parts.size >= 2 && parts.all { it.raws.isNotEmpty() } && raws.size == raws.toSet().size) { "A merge needs different contacts" }
+    require(raws.size <= MAX_COPIES) { "Too many copies to merge" }
+    if (existing(raws).size != raws.size) throw ChangedMeanwhileException()
+    val pairs = raws.flatMapIndexed { i, a -> raws.drop(i + 1).map { a to it } }
+    applyAll(ArrayList(pairs.map { (a, b) -> relate(a, b, AggregationExceptions.TYPE_KEEP_TOGETHER) }))
+    try {
+      check(raws.map(::contactOf).toSet().size == 1) { "Android didn't join the contacts" }
+      nameRow?.let(::showName)
+    } catch (e: Exception) {
+      separate(parts)
+      throw e
+    }
+    return contactOf(raws.first()) ?: throw ChangedMeanwhileException()
+  }
+
+  /** Undoes a join. Returns the contact each part is now, or null for one that's gone. */
+  fun separate(parts: List<Part>): List<String?> {
+    val left = existing(parts.flatMap { it.raws })
+    val now = parts.map { p -> p.raws.filter { it in left } }
+    val ops = now.flatMapIndexed { i, part -> now.drop(i + 1).flatten().flatMap { b -> part.map { a -> relate(a, b, AggregationExceptions.TYPE_KEEP_SEPARATE) } } }
+    if (ops.isNotEmpty()) applyAll(ArrayList(ops))
+    parts.forEach { p -> if (p.raws.size > 1) p.nameRow?.let(::showName) }
+    return now.map { it.firstOrNull()?.let(::contactOf) }
+  }
+
+  private fun relate(a: String, b: String, type: Int) = ContentProviderOperation.newUpdate(AggregationExceptions.CONTENT_URI)
+    .withValue(AggregationExceptions.TYPE, type).withValue(AggregationExceptions.RAW_CONTACT_ID1, a).withValue(AggregationExceptions.RAW_CONTACT_ID2, b).build()
+
+  private fun existing(raws: List<String>): Set<String> = if (raws.isEmpty()) emptySet() else
+    query(RawContacts.CONTENT_URI, arrayOf(RawContacts._ID), "${RawContacts._ID} IN (${raws.joinToString { "?" }}) AND ${RawContacts.DELETED} = 0", raws.toTypedArray()) { it.getString(0) }.toSet()
+
+  /** Makes this the name Android shows, if it's still there and its copy may be changed. */
+  private fun showName(rowId: String) {
+    val raw = query(Data.CONTENT_URI, arrayOf(Data.RAW_CONTACT_ID, RawContacts.ACCOUNT_TYPE), "${Data._ID} = ? AND ${Data.MIMETYPE} = ?", arrayOf(rowId, CommonDataKinds.StructuredName.CONTENT_ITEM_TYPE)) { it.getString(0) to it.getString(1) }.firstOrNull()
+    if (raw == null || !accepts(raw.second)) return
+    applyAll(arrayListOf(onRow(ContentProviderOperation.newUpdate(Data.CONTENT_URI), rowId, raw.first).withValue(Data.IS_SUPER_PRIMARY, 1).build()))
+  }
+
   /** Where Android says new contacts go, or null when nobody has chosen. */
   fun defaultAccount(): StoreAccount? {
     if (Build.VERSION.SDK_INT >= 36) {
@@ -189,6 +237,8 @@ class ContactStore(private val context: Context) {
   private fun Cursor.textOrNull(i: Int): String? = if (getType(i) == Cursor.FIELD_TYPE_BLOB) null else getString(i)
 
   private companion object {
+    /** Every pair is one step, and Android takes at most 500 in a batch. */
+    const val MAX_COPIES = 30
     val DATA_COLUMNS = Array(10) { "data${it + 1}" }
     val MIMES = arrayOf(
       CommonDataKinds.StructuredName.CONTENT_ITEM_TYPE,

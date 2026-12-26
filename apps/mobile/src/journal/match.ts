@@ -127,3 +127,11 @@ export function staleDetails(people: readonly VaultContact[], m: Matches): Vault
     return same ? [] : [{ ...p, ...now }];
   });
 }
+
+/**
+ * A person whose contact was just merged into another. They keep the details
+ * that tell them apart, unless they have none, when only the name finds them.
+ */
+export function afterMerge(p: VaultContact, merged: Reachable): VaultContact {
+  return { ...p, nativeId: merged.id, ...(p.phones.length + p.emails.length === 0 ? { name: merged.displayName } : {}) };
+}

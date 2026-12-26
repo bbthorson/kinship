@@ -1,9 +1,9 @@
 # Kinship for Android
 
 A contacts app for the contacts already on your phone (decision 0004). Browse, search, call, message, email and
-map them, and add or edit them (decision 0011). Kinship adds rings, a log of when you last talked and what to
+map them, add or edit them (decision 0011), and merge duplicates (0012). Kinship adds rings, a log of when you last talked and what to
 ask next time, kept encrypted on the phone with a backup file (decision 0005). It asks for permission to read
-and change contacts, and changes one only when it's edited here. Contacts are never uploaded. The app talks to
+and change contacts, and changes them only when you save an edit or tap Merge. Contacts are never uploaded. The app talks to
 the internet only for the optional Bluesky sign-in and account look-ups (decision 0007), including whether a
 linked person takes messages on Germ.
 
@@ -19,7 +19,7 @@ To get an installable APK without the Android SDK, build it on Expo's servers (t
 `npx eas-cli build --platform android --profile preview`, from this folder. After any `eas` command, check
 that it didn't change `app.json`.
 
-- `src/contacts/`: reading, validating, searching, grouping and editing. `form.ts` decides what a save writes. Only
+- `src/contacts/`: reading, validating, searching, grouping and editing. `form.ts` decides what a save writes, and `merge.ts` which contacts look like one person. Only
   `native.ts` (reading), `writer.ts` (changing), `permission.ts` and `provider.tsx` touch the phone, so the rest is
   tested without one.
 - `modules/contact-store/`: the Android code that saves. Its tests need an emulator **without real contacts**:

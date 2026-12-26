@@ -15,6 +15,7 @@ import { useMessage } from '../messaging/provider';
 import { Avatar } from '../ui/avatar';
 import { Button, LinkButton, openUrl } from '../ui/button';
 import { ContactsGate } from '../ui/contacts-gate';
+import { useDuplicates } from '../ui/use-duplicates';
 import { Flower } from '../ui/flower';
 import { GardenScene } from '../ui/garden-scene';
 import { Icon } from '../ui/icon';
@@ -146,6 +147,7 @@ function Home({ index, datesSkipped }: ReadyContacts) {
   }, [index]);
 
   const { state: journal, notNow } = useJournal();
+  const duplicates = useDuplicates();
   const { account } = useAccount();
   const hello = journal.status === 'ready' ? journal.journal.suggestions.slice(0, MAX_SUGGESTIONS) : [];
 
@@ -206,6 +208,14 @@ function Home({ index, datesSkipped }: ReadyContacts) {
             <Text style={{ color: t.muted, fontSize: 15 }}>{backupStatus(journal)}</Text>
           </Pressable>
         </Link>
+        {duplicates && duplicates.length > 0 ? (
+          <Link href="/duplicates" asChild>
+            <Pressable accessibilityRole="button" style={{ minHeight: 56, justifyContent: 'center', borderTopWidth: 1, borderTopColor: t.line, paddingTop: 16, marginTop: -8 }}>
+              <Text style={{ fontWeight: '600' }}>Duplicates</Text>
+              <Text style={{ color: t.muted, fontSize: 15 }}>{duplicates.length === 1 ? '1 person may be saved more than once' : `${duplicates.length.toLocaleString()} people may be saved more than once`}</Text>
+            </Pressable>
+          </Link>
+        ) : null}
         {datesSkipped > 0 ? (
           <Text style={{ color: t.muted, fontSize: 14 }}>
             {datesSkipped === 1 ? "1 contact has a date Kinship can't read." : `${datesSkipped} contacts have a date Kinship can't read.`}

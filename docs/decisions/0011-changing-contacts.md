@@ -40,10 +40,10 @@ to show it over the name WhatsApp keeps. A new contact with the same name and nu
 
 Android has separate permissions for reading and changing contacts, and shows them to people as one. Once reading is
 allowed, it usually grants changing without asking again. So the permission screen says what Kinship does: it changes a
-contact only when you edit it and tap Save. `expo-contacts` reports no access unless both are granted, which would hide
+contact only when you save an edit or tap Merge. `expo-contacts` reports no access unless both are granted, which would hide
 everyone's contacts after an update, so `permission.ts` checks them apart.
 
 ## Not yet
 
 Deleting a contact, photos, nicknames, related people and websites. Those still show on the contact's page and are left
-as they are. Merging duplicates comes next.
+as they are. Merging duplicates is decision 0012.

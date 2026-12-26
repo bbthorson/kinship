@@ -1,6 +1,9 @@
 import { Contact, ContactField } from 'expo-contacts';
+import { everyNoteAndJob } from './merge';
 import { type ContactDetail, type ContactSummary, parseDates, parseDetail, parseSummaries } from './model';
 import { readAround } from './read-around';
+import type { StoredContact } from './stored';
+import { readStored } from './writer';
 
 /**
  * Reads the phone's contacts, and never writes them: `writer.ts` does that.
@@ -32,10 +35,19 @@ export async function loadSummaries(): Promise<LoadedContacts> {
   return { ...parseSummaries(rows, parseDates(dates.rows)), datesSkipped: dates.skipped };
 }
 
-export async function loadDetail(id: string): Promise<{ contact: ContactDetail; datesSkipped: boolean } | null> {
+export interface LoadedDetail {
+  contact: ContactDetail;
+  /** Its separate copies, or null if they couldn't be read. */
+  stored: StoredContact | null;
+  datesSkipped: boolean;
+}
+
+export async function loadDetail(id: string): Promise<LoadedDetail | null> {
   const native = new Contact(id);
   const row = await native.getDetails(DETAIL);
   const dates = await native.getDetails(DATES).catch(() => null);
   const contact = parseDetail(id, { ...row, dates: dates?.dates });
-  return contact && { contact, datesSkipped: dates === null };
+  if (!contact) return null;
+  const stored = await readStored(id).catch(() => null);
+  return { contact: stored ? { ...contact, ...everyNoteAndJob(stored) } : contact, stored, datesSkipped: dates === null };
 }

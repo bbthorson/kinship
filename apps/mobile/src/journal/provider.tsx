@@ -2,6 +2,7 @@ import { createRecoveryCode, createTidClock, type LinkedAccount, normalizeRecove
 import { type InteractionKind, isOnBreak, type Ring } from '@kinship/dunbar';
 import * as Crypto from 'expo-crypto';
 import { createContext, type ReactNode, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
+import { type MergePart, pairsOf } from '../contacts/merge';
 import type { ContactSummary } from '../contacts/model';
 import { useContacts } from '../contacts/provider';
 import { readBackup, type ReadBackupResult, saveBackup, shareBackup } from './backup-file';
@@ -9,14 +10,18 @@ import { discardJournalDb, KeyLostError, openJournalDb } from './db';
 import { buildJournal, type EventDraft, type Journal, planRing, planSnooze, planTalk } from './journal';
 import { nextFlower } from '../garden/flowers';
 import { fold } from '../contacts/search';
-import { detailsOf, type Reachable, staleDetails } from './match';
-import { type JournalData, JournalStore } from './store';
+import { afterMerge, detailsOf, type Reachable, staleDetails } from './match';
+import { type JournalData, JournalStore, type Merge } from './store';
 
 interface Saved extends JournalData {
   unreadable: number;
   lastBackupAt: number | undefined;
   recoveryCode: string;
   dismissedAccounts: string[];
+  /** Merges made here that can be taken back, newest last. */
+  merges: Merge[];
+  /** Pairs of contacts that are different people. */
+  notSame: string[];
   /** False only on a first run. */
   welcomed: boolean;
 }
@@ -36,6 +41,13 @@ interface JournalValue {
   setAccount: (contact: Reachable, account: LinkedAccount | undefined) => Promise<void>;
   /** Keeps up with someone whose contact was just edited here. */
   contactEdited: (personId: string, contact: Reachable) => Promise<void>;
+  /** Notes a merge before it's made, so it can always be taken back. Returns its id. */
+  planMerge: (parts: readonly (MergePart & { contactId: string })[]) => Promise<string>;
+  /** Moves everyone in the merge to the one contact. */
+  mergeDone: (id: string, contact: Reachable) => Promise<void>;
+  /** Forgets a merge that failed or was taken back. `contacts` has what each part is now. */
+  mergeOver: (id: string, contacts?: readonly (Reachable | null)[]) => Promise<void>;
+  setNotSame: (contactIds: readonly string[]) => Promise<void>;
   dismissAccount: (did: string) => Promise<void>;
   setMessageWith: (contact: Reachable, channelId: string) => Promise<void>;
   /** What this friendship runs on, the main one first. */
@@ -79,7 +91,7 @@ async function readAll(store: JournalStore): Promise<Saved> {
   const data = await store.load();
   // Whoever already has something saved, from before this or from a backup, doesn't need a welcome.
   const welcomed = data.people.length > 0 || data.unreadable > 0 || (await store.welcomed());
-  return { ...data, welcomed, lastBackupAt: await store.lastBackupAt(), recoveryCode, dismissedAccounts: await store.dismissedAccounts() };
+  return { ...data, welcomed, lastBackupAt: await store.lastBackupAt(), recoveryCode, dismissedAccounts: await store.dismissedAccounts(), merges: await store.merges(), notSame: await store.notSame() };
 }
 
 const newestTid = (data: JournalData) => [...data.events, ...data.otherEvents].reduce((max, e) => (e.tid > max ? e.tid : max), '');
@@ -208,6 +220,39 @@ export function JournalProvider({ children }: { children: ReactNode }) {
           people: before.people.filter((p) => (j.matches.canonical.get(p.id) ?? p.id) === personId).map((p) => ({ ...p, ...detailsOf(contact), updatedAt: now })),
         }));
       },
+      planMerge: (parts: readonly (MergePart & { contactId: string })[]) =>
+        inTurn(async ({ store, saved: before }) => {
+          const { matches } = buildJournal(before.people, [], contactsNow.current ?? NOBODY, Date.now());
+          const peopleOf = (contactId: string) => [...matches.contactOf].flatMap(([id, c]) => (c.id === contactId ? [id] : []));
+          const merge: Merge = { id: Crypto.randomUUID(), parts: parts.map(({ contactId, raws, nameRow }) => ({ raws, nameRow, people: peopleOf(contactId) })) };
+          const merges = [...before.merges, merge];
+          await store.setMerges(merges);
+          publish({ ...before, merges });
+          return merge.id;
+        }),
+      mergeDone: async (id: string, contact: Reachable) => {
+        await change((_, now, before) => {
+          const people = new Set(before.merges.find((m) => m.id === id)?.parts.flatMap((p) => p.people));
+          return { people: before.people.filter((p) => people.has(p.id)).map((p) => ({ ...afterMerge(p, contact), updatedAt: now })) };
+        });
+      },
+      mergeOver: async (id: string, now?: readonly (Reachable | null)[]) => {
+        await change((_, at, before) => {
+          const parts = before.merges.find((m) => m.id === id)?.parts ?? [];
+          return { people: parts.flatMap(({ people }, i) => { const c = now?.[i]; return c ? before.people.filter((p) => people.includes(p.id)).map((p) => ({ ...p, ...detailsOf(c), updatedAt: at })) : []; }) };
+        });
+        await inTurn(async ({ store, saved: before }) => {
+          const merges = before.merges.filter((m) => m.id !== id);
+          await store.setMerges(merges);
+          publish({ ...before, merges });
+        });
+      },
+      setNotSame: (contactIds: readonly string[]) =>
+        inTurn(async ({ store, saved: before }) => {
+          const notSame = [...new Set([...before.notSame, ...pairsOf(contactIds)])];
+          await store.setNotSame(notSame);
+          publish({ ...before, notSame });
+        }),
       dismissAccount: (did: string) =>
         inTurn(async ({ store, saved: before }) => {
           const dismissedAccounts = [...new Set([...before.dismissedAccounts, did])];

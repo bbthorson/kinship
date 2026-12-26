@@ -13,4 +13,4 @@ Status: accepted (2026-12-25). The name is undecided, so these screens lead with
 - **The splash stays until contacts and saved data are read**, for at most three seconds.
 - **No promise of notifications.** Suggestions appear on the home screen only.
 
-The permission screen says that a contact changes only when it's edited here (decision 0011).
+The permission screen says that contacts change only when you save an edit or tap Merge (decisions 0011 and 0012).

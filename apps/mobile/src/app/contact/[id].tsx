@@ -14,6 +14,7 @@ import { Avatar } from '../../ui/avatar';
 import { Button, LinkButton } from '../../ui/button';
 import { BlueskyAccount } from '../../ui/bluesky-account';
 import { Header } from '../../ui/header';
+import { MergedFrom } from '../../ui/merged-from';
 import { Icon } from '../../ui/icon';
 import { WhatYouShare } from '../../ui/what-you-share';
 import { KeepInTouch } from '../../ui/keep-in-touch';
@@ -51,7 +52,7 @@ function Field({ label, value, children }: { label: string; value: string; child
 function Details({ contact, datesSkipped }: { contact: ContactDetail; datesSkipped: boolean }) {
   const t = useTheme();
   const small = { color: t.accent, background: t.surface, style: { paddingHorizontal: 16, borderRadius: 24 } };
-  const work = [contact.jobTitle, contact.department, contact.company].filter(Boolean).join(', ');
+  const [work, ...moreWork] = contact.works;
   const message = useMessage();
   const { state: journal } = useJournal();
   const usualId = journal.status === 'ready' ? journal.journal.people.get(contact.id)?.messageWith : undefined;
@@ -99,7 +100,8 @@ function Details({ contact, datesSkipped }: { contact: ContactDetail; datesSkipp
       <BlueskyAccount contact={contact} />
       {datesSkipped ? <Text style={{ color: t.muted, fontSize: 14, marginTop: 10 }}>This contact has a date Kinship can't read.</Text> : null}
       <View style={{ marginTop: 22 }}>
-        {contact.note ? <Field label="Note" value={contact.note} /> : null}
+        {contact.notes.map((n) => <Field key={n} label="Note" value={n} />)}
+        {moreWork.map((w) => <Field key={w} label="Work" value={w} />)}
         {contact.phones.map((p) =>
           p.number ? (
             <Field key={p.id} label={formatLabel(p.label, 'Phone')} value={p.number}>
@@ -189,6 +191,7 @@ export default function ContactScreen() {
         <KeyboardAvoidingView behavior="padding" style={{ flex: 1 }}>
           <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingHorizontal: 20, paddingTop: 4, paddingBottom: insets.bottom + 24 }}>
             <Details {...loaded} />
+            {loaded.stored ? <MergedFrom stored={loaded.stored} /> : null}
           </ScrollView>
         </KeyboardAvoidingView>
       )}

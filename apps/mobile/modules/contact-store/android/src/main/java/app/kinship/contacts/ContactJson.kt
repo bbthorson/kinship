@@ -33,6 +33,17 @@ class ContactJson(private val store: ContactStore) {
     return store.create(account, json.getJSONArray("rows").objects().map { Edit.Insert("", it.getString("mime"), values(it)) })
   }
 
+  fun join(plan: String): String {
+    val json = JSONObject(plan)
+    return store.join(json.parts(), json.text("nameRow"))
+  }
+
+  /** Returns the contact ids as a JSON list, with null for one that's gone. */
+  fun separate(plan: String): String = JSONArray(store.separate(JSONObject(plan).parts()).map { it ?: JSONObject.NULL }).toString()
+
+  private fun JSONObject.parts(): List<Part> = getJSONArray("parts").objects().map { p -> Part(p.getJSONArray("raws").let { r -> List(r.length(), r::getString) }, p.text("nameRow")) }
+  private fun JSONObject.text(key: String): String? = if (isNull(key)) null else getString(key)
+
   fun accounts(): String = obj("default" to store.defaultAccount()?.let(::toJson), "all" to store.accounts().map(::toJson)).toString()
 
   private fun toEdit(e: JSONObject): Edit = when (e.getString("op")) {

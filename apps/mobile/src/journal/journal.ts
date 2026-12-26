@@ -1,7 +1,7 @@
 import type { LinkedAccount, VaultContact, VaultGround } from '@kinship/core';
 import { checkPromotion, DAY_MS, type DunbarEvent, foldRelationships, type InteractionKind, type Relationship, type Ring, type Score, sortedByTid, suggestFrom, type Suggestion } from '@kinship/dunbar';
 import type { ContactSummary } from '../contacts/model';
-import { groupBy, type Matches, matchPeople } from './match';
+import { afterMerge, groupBy, type Matches, matchPeople } from './match';
 import { algorithm, interactions, NOT_NOW_DAYS, suggester } from './setup';
 
 export type Talk = Extract<DunbarEvent, { type: 'interaction' }>;
@@ -35,9 +35,26 @@ export interface Journal {
   suggestions: (Pick<Suggestion, 'reason' | 'ways'> & { person: Person })[];
 }
 
+/**
+ * When two contacts are merged, only the first introduction counts. A later one
+ * says nothing about closeness, and would move someone out of their ring.
+ */
+function withoutIntroductions(events: readonly DunbarEvent[], { canonical }: Matches): DunbarEvent[] {
+  const seen = new Set<string>();
+  const met = new Set<string>();
+  return events.filter((e) => {
+    const id = canonical.get(e.contactId) ?? e.contactId;
+    const introduction = !seen.has(e.contactId) && e.type === 'tier_set' && e.ring === 'dormant';
+    const drop = introduction && met.has(id);
+    seen.add(e.contactId);
+    met.add(id);
+    return !drop;
+  });
+}
+
 export function buildJournal(people: readonly VaultContact[], stored: readonly DunbarEvent[], contacts: readonly ContactSummary[], now: number, allGrounds: readonly VaultGround[] = []): Journal {
   const matches = matchPeople(people, contacts);
-  const events = sortedByTid(stored).map((e) => ({ ...e, contactId: matches.canonical.get(e.contactId) ?? e.contactId }));
+  const events = withoutIntroductions(sortedByTid(stored), matches).map((e) => ({ ...e, contactId: matches.canonical.get(e.contactId) ?? e.contactId }));
   const relationships = foldRelationships(events);
   const talks = new Map<string, Talk[]>();
   for (const e of events) if (e.type === 'interaction') talks.set(e.contactId, [...(talks.get(e.contactId) ?? []), e]);
@@ -80,6 +97,13 @@ export function buildJournal(people: readonly VaultContact[], stored: readonly D
     return person ? [{ person, reason, ways }] : [];
   });
   return { matches, relationships, people: byContact, suggestions };
+}
+
+/** Who a merged contact will be in Kinship, worked out by merging them here first. Undefined if Kinship knows none of them. */
+export function personAfterMerge(data: { people: readonly VaultContact[]; events: readonly DunbarEvent[]; grounds: readonly VaultGround[] }, contacts: readonly ContactSummary[], ids: readonly string[], merged: ContactSummary, now: number): Person | undefined {
+  const { contactOf } = matchPeople(data.people, contacts);
+  const people = data.people.map((p) => (ids.includes(contactOf.get(p.id)?.id ?? '') ? afterMerge(p, merged) : p));
+  return buildJournal(people, data.events, [...contacts.filter((c) => !ids.includes(c.id)), merged], now, data.grounds).people.get(merged.id);
 }
 
 type Draft<E = DunbarEvent> = E extends DunbarEvent ? Omit<E, 'tid'> : never;
