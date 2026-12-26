@@ -79,11 +79,7 @@ class ContactStore(private val context: Context) {
     val raws = stored.raws.associateBy { it.id }
     val rows = stored.raws.flatMap { raw -> raw.rows.map { it.id to (raw to it) } }.toMap()
     val ops = ArrayList<ContentProviderOperation>()
-    for ((rawId, version) in versions) {
-      ops += ContentProviderOperation.newAssertQuery(RawContacts.CONTENT_URI)
-        .withSelection("${RawContacts._ID} = ? AND ${RawContacts.VERSION} = ? AND ${RawContacts.DELETED} = 0", arrayOf(rawId, version))
-        .withExpectedCount(1).build()
-    }
+    versions.forEach { (rawId, version) -> ops += unchanged(rawId, version) }
     val touched = mutableListOf<String>()
     for (edit in edits) {
       val (raw, row) = when (edit) {
@@ -103,6 +99,29 @@ class ContactStore(private val context: Context) {
     if (touched.isEmpty()) return contactId
     applyAll(ops)
     return contactOf(touched.first()) ?: contactId
+  }
+
+  private fun unchanged(rawId: String, version: String) = ContentProviderOperation.newAssertQuery(RawContacts.CONTENT_URI)
+    .withSelection("${RawContacts._ID} = ? AND ${RawContacts.VERSION} = ? AND ${RawContacts.DELETED} = 0", arrayOf(rawId, version))
+    .withExpectedCount(1).build()
+
+  /**
+   * Deletes a contact with all its copies, but only if it's still exactly what
+   * was shown: the same copies, none of them changed since.
+   */
+  fun delete(contactId: String, versions: Map<String, String>) {
+    val raws = read(contactId)?.raws ?: throw ChangedMeanwhileException()
+    if (raws.map { it.id }.toSet() != versions.keys) throw ChangedMeanwhileException()
+    if (raws.none { it.canWrite }) throw NotEditableException()
+    val ops = ArrayList(versions.map { (rawId, version) -> unchanged(rawId, version) })
+    raws.forEach { ops += ContentProviderOperation.newDelete(RawContacts.CONTENT_URI).withSelection("${RawContacts._ID} = ?", arrayOf(it.id)).withExpectedCount(1).build() }
+    applyAll(ops)
+  }
+
+  /** Android's own star, so every contacts app shows it. */
+  fun star(contactId: String, starred: Boolean) {
+    val changed = resolver.update(Contacts.CONTENT_URI, ContentValues().apply { put(Contacts.STARRED, if (starred) 1 else 0) }, "${Contacts._ID} = ?", arrayOf(contactId))
+    if (changed != 1) throw ChangedMeanwhileException()
   }
 
   /** `account` is null to let Android choose. */

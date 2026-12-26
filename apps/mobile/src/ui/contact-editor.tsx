@@ -21,7 +21,7 @@ const LIST_TEXT: Record<ListName, { first: string; more: string }> = {
 };
 
 const WENT_WRONG: Record<Extract<SaveResult, { ok: false }>['reason'], string> = {
-  changed: 'This contact changed on your phone while you were editing, so nothing was saved.',
+  changed: 'This contact changed on your phone meanwhile, so nothing was saved or deleted.',
   'not-editable': "The app that keeps this contact doesn't let others change it. Nothing was saved.",
   denied: 'Kinship needs your OK to change contacts. Nothing was saved.',
   never: 'Kinship may not change contacts. To allow it, open Settings, then Permissions, then Contacts.',
@@ -46,11 +46,13 @@ interface EditorProps {
   leftWith?: (form: ContactForm) => string[];
   save: (form: ContactForm) => Promise<SaveResult>;
   onSaved: (id: string) => void;
+  /** Offered under the form for a contact that exists. `warning` says what goes with it. */
+  remove?: { warning: string; run: () => Promise<{ ok: true } | Extract<SaveResult, { ok: false }>>; done: () => void };
   /** Reads the contact again, dropping what was typed. */
   startAgain?: () => void;
 }
 
-export function ContactEditor({ title, before, initial, self, footnote, isChanged, leftWith, save, onSaved, startAgain }: EditorProps) {
+export function ContactEditor({ title, before, initial, self, footnote, isChanged, leftWith, save, onSaved, remove, startAgain }: EditorProps) {
   const t = useTheme();
   const router = useRouter();
   const insets = useSafeAreaInsets();
@@ -59,6 +61,7 @@ export function ContactEditor({ title, before, initial, self, footnote, isChange
   const [tried, setTried] = useState(false);
   const [leaving, setLeaving] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [deleting, setDeleting] = useState(false);
   const [failed, setFailed] = useState<keyof typeof WENT_WRONG>();
 
   const changed = isChanged(form);
@@ -70,6 +73,7 @@ export function ContactEditor({ title, before, initial, self, footnote, isChange
 
   const edit = (patch: Partial<ContactForm>) => {
     setLeaving(false);
+    setDeleting(false);
     setFailed(undefined);
     setForm((f) => ({ ...f, ...patch }));
   };
@@ -84,6 +88,16 @@ export function ContactEditor({ title, before, initial, self, footnote, isChange
     if (!result.ok) return setFailed(result.reason);
     ToastAndroid.show(result.exact ? 'Saved' : 'Saved, but Android changed part of it. Check the details.', result.exact ? ToastAndroid.SHORT : ToastAndroid.LONG);
     onSaved(result.id);
+  };
+
+  const erase = async () => {
+    if (!remove) return;
+    setBusy(true);
+    const result = await remove.run().catch((): { ok: false; reason: 'failed' } => ({ ok: false, reason: 'failed' }));
+    setBusy(false);
+    if (result.ok) return remove.done();
+    setDeleting(false);
+    setFailed(result.reason);
   };
 
   const addTo = (name: ListName) => edit({ [name]: [...form[name], newEntry(name, name === 'dates' && form.dates.some((e) => e.kind.type === '3') ? '1' : undefined)] });
@@ -130,9 +144,18 @@ export function ContactEditor({ title, before, initial, self, footnote, isChange
             <TextField label="Note" value={form.note.note} onChangeText={(note) => edit({ note: { note } })} background={t.background} autoCapitalize="sentences" autoCorrect multiline />
           </Card>
           {footnote ? <Text style={{ color: t.muted, fontSize: 15, lineHeight: 21, paddingHorizontal: 4 }}>{footnote}</Text> : null}
+          {remove ? <Button label="Delete contact" color={t.muted} background="transparent" disabled={busy} style={{ alignSelf: 'flex-start', paddingHorizontal: 4 }} onPress={() => (setFailed(undefined), setLeaving(false), setDeleting(true))} /> : null}
         </ScrollView>
         <View style={{ paddingHorizontal: 20, paddingTop: 12, paddingBottom: insets.bottom + 12, gap: 10, borderTopWidth: 1, borderTopColor: t.line }}>
-          {leaving ? (
+          {deleting && remove ? (
+            <>
+              {say(remove.warning)}
+              <View style={{ flexDirection: 'row', gap: 8 }}>
+                <Button label="Keep" color={t.onAccent} background={t.accent} disabled={busy} style={{ flex: 1, minHeight: 56 }} onPress={() => setDeleting(false)} />
+                <Button label={busy ? 'Deleting…' : 'Delete'} color={t.text} background={t.surface} disabled={busy} style={{ minHeight: 56 }} onPress={() => void erase()} />
+              </View>
+            </>
+          ) : leaving ? (
             <>
               {say(before === initial ? 'Leave without saving your changes?' : 'Leave without saving this contact?')}
               <View style={{ flexDirection: 'row', gap: 8 }}>

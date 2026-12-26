@@ -38,5 +38,5 @@ on the wrong contact is worse. Nothing is deleted, so they return when the conta
   generated 24-character recovery code. The code has 120 random bits, so it needs no slow password hashing.
 - The user sends the file to an app such as Drive, or saves it in a folder. Neither needs a permission.
 - Restoring merges: the newer version of a person wins, and nothing is deleted.
-- Backups are made by hand. Android's own backup stays off, because it would copy the file without its key.
+- Backups are made by hand. Home says so when something has changed and the last backup is over two weeks old. Android's own backup stays off, because it would copy the file without its key.
 - Kinship can't recover a lost code.

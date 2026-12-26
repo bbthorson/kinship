@@ -234,5 +234,37 @@ class ContactStoreTest {
     assertEquals(emptyList<String>(), ids("com.whatsapp"))
   }
 
+  @Test fun deletesAContactWithAllItsCopiesAndNobodyElse() {
+    val own = raw("com.google", name("Nora", "Whitfield"), phone("4145550142"))
+    val app = raw("com.whatsapp", name("Nora", "W"), phone("4145550142"))
+    join(own, app)
+    val other = raw("com.google", name("Jun", "Park"), phone("4145550143"))
+    val id = contactOf(own)
+    val shown = store.read(id)!!.versions()
+    assertThrows(ChangedMeanwhileException::class.java) { store.delete(id, shown - app) }
+    assertThrows(ChangedMeanwhileException::class.java) { store.delete(id, shown + (own to "0")) }
+    assertEquals(2, store.read(id)!!.raws.size)
+    ContactJson(store).delete(id, """{"versions":{${shown.entries.joinToString { "\"${it.key}\":\"${it.value}\"" }}}}""")
+    assertNull(store.read(id))
+    assertEquals("Jun Park", displayName(contactOf(other)))
+  }
+
+  @Test fun leavesAContactThatOnlyAnAppKeeps() {
+    val id = contactOf(raw("com.whatsapp", name("Nora", "W"), phone("4145550142")))
+    assertThrows(NotEditableException::class.java) { store.delete(id, store.read(id)!!.versions()) }
+  }
+
+  @Test fun starsAndUnstars() {
+    val raw = raw("com.google", name("Nora", "Whitfield"))
+    val before = store.read(contactOf(raw))!!.raws.single().rows
+    val star = { one(Contacts.CONTENT_URI, Contacts.STARRED, "_id = ?", contactOf(raw)) }
+    store.star(contactOf(raw), true)
+    assertEquals("1", star())
+    store.star(contactOf(raw), false)
+    assertEquals("0", star())
+    assertEquals(before, store.read(contactOf(raw))!!.raws.single().rows)
+    assertThrows(ChangedMeanwhileException::class.java) { store.star("999999999", true) }
+  }
+
   @Test fun saysAMissingContactIsMissing() = assertNull(store.read("999999999"))
 }

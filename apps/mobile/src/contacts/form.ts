@@ -1,6 +1,6 @@
 import { emailKey, samePhone } from './duplicates';
 import type { ContactSummary } from './model';
-import { type Edit, keeperName, MIME, type RawContact, type StoredContact, type StoredRow, type Values } from './stored';
+import { describeCopy, type Edit, keeperName, MIME, type RawContact, type StoredContact, type StoredRow, type Values } from './stored';
 
 /**
  * What the add and edit screens hold, and what saving it does. The rule
@@ -320,6 +320,14 @@ export function problems(form: ContactForm, before: ContactForm = emptyForm()): 
 /** Whether there's anything to find this contact by. */
 export const canBeFound = (f: ContactForm): boolean =>
   [...Object.values(f.name), f.work.company, ...[...f.phones, ...f.emails].map((e) => at(e.fields, 'value'))].some((v) => v.trim() !== '');
+
+/** Where a contact is deleted from, for people to read, and which apps may go on listing them. */
+export function describeDelete(stored: StoredContact): { name: string | undefined; copies: string; appsWithCopy: string[] } {
+  const name = [...stored.raws].sort((a, b) => Number(b.id === stored.nameRawId) - Number(a.id === stored.nameRawId)).flatMap((r) => r.rows).find((r) => r.mime === MIME.name && r.values['data1'])?.values['data1'];
+  const places = [...new Set(stored.raws.filter((r) => r.canWrite).map(describeCopy))].map((p) => (p === 'This phone' ? 'this phone' : p));
+  const copies = places.length > 1 ? `${places.slice(0, -1).join(', ')} and ${places.at(-1) ?? ''}` : (places[0] ?? 'this phone');
+  return { name: name ?? undefined, copies, appsWithCopy: [...new Set(stored.raws.filter((r) => !r.canWrite).map((r) => keeperName(r.accountType)))] };
+}
 
 /** Someone else who already has a number or address that was just typed. */
 export function alreadyWith(form: ContactForm, before: ContactForm, contacts: readonly ContactSummary[], self?: string): ContactSummary | undefined {

@@ -23,9 +23,14 @@ class ContactJson(private val store: ContactStore) {
 
   fun save(contactId: String, plan: String): String {
     val json = JSONObject(plan)
-    val versions = json.getJSONObject("versions").let { v -> v.keys().asSequence().associateWith { v.getString(it) } }
-    return store.save(contactId, versions, json.getJSONArray("edits").objects().map(::toEdit))
+    return store.save(contactId, versions(json), json.getJSONArray("edits").objects().map(::toEdit))
   }
+
+  fun delete(contactId: String, plan: String) = store.delete(contactId, versions(JSONObject(plan)))
+
+  fun star(contactId: String, starred: Boolean) = store.star(contactId, starred)
+
+  private fun versions(json: JSONObject): Map<String, String> = json.getJSONObject("versions").let { v -> v.keys().asSequence().associateWith { v.getString(it) } }
 
   fun create(plan: String): String {
     val json = JSONObject(plan)

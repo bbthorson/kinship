@@ -21,6 +21,10 @@ class ContactStoreModule : Module() {
 
     AsyncFunction("create") Coroutine { plan: String -> onIo { store.create(plan) } }
 
+    AsyncFunction("delete") Coroutine { contactId: String, plan: String -> onIo { store.delete(contactId, plan) } }
+
+    AsyncFunction("star") Coroutine { contactId: String, starred: Boolean -> onIo { store.star(contactId, starred) } }
+
     AsyncFunction("join") Coroutine { plan: String -> onIo { store.join(plan) } }
 
     AsyncFunction("separate") Coroutine { plan: String -> onIo { store.separate(plan) } }

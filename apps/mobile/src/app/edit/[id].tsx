@@ -1,12 +1,12 @@
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { ActivityIndicator, View } from 'react-native';
+import { ActivityIndicator, ToastAndroid, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { homeCopy, planEdit, toForm, unreadableDates } from '../../contacts/form';
+import { describeDelete, homeCopy, planEdit, toForm, unreadableDates } from '../../contacts/form';
 import { loadDetail } from '../../contacts/native';
 import { useContacts } from '../../contacts/provider';
 import { keeperName, type StoredContact } from '../../contacts/stored';
-import { readStored, saveContact } from '../../contacts/writer';
+import { deleteContact, readStored, saveContact } from '../../contacts/writer';
 import { useJournal } from '../../journal/provider';
 import { ContactEditor } from '../../ui/contact-editor';
 import { Header } from '../../ui/header';
@@ -16,10 +16,19 @@ import { useTheme } from '../../ui/theme';
 function Editor({ id, stored, startAgain }: { id: string; stored: StoredContact; startAgain: () => void }) {
   const router = useRouter();
   const { reload } = useContacts();
-  const { state: journal, contactEdited } = useJournal();
+  const { state: journal, contactEdited, contactDeleted } = useJournal();
   // Who this is in Kinship, found before the edit can change every detail that finds them.
   const [personId] = useState(() => (journal.status === 'ready' ? journal.journal.matches.personOf.get(id) : undefined));
   const before = useMemo(() => toForm(stored), [stored]);
+  const inRing = journal.status === 'ready' && (journal.journal.people.get(id)?.ring ?? 'dormant') !== 'dormant';
+  const { name, copies, appsWithCopy } = describeDelete(stored);
+  const onDeleted = async () => {
+    if (personId) await contactDeleted(personId).catch(() => console.warn('could not take them out of their ring'));
+    void reload();
+    ToastAndroid.show('Deleted', ToastAndroid.SHORT);
+    // The contact's page is under this one, and has nothing left to show.
+    router.dismissAll();
+  };
   const odd = unreadableDates(stored);
 
   const onSaved = async (savedId: string) => {
@@ -40,6 +49,11 @@ function Editor({ id, stored, startAgain }: { id: string; stored: StoredContact;
       leftWith={(f) => planEdit(stored, f).leftWith}
       save={(f) => saveContact(id, planEdit(stored, f))}
       onSaved={(savedId) => void onSaved(savedId)}
+      remove={{
+        warning: `Delete ${name ?? 'this contact'}? This deletes them from ${copies}, and Kinship can't undo it.${inRing ? " They'll leave your garden." : ''}${appsWithCopy.length > 0 ? ` ${appsWithCopy.join(' and ')} may still list them.` : ''}`,
+        run: () => deleteContact(id, stored),
+        done: () => void onDeleted(),
+      }}
       startAgain={startAgain}
     />
   );

@@ -8,6 +8,7 @@ import { capitalize, mainNumber } from '../contacts/format';
 import type { ContactSummary } from '../contacts/model';
 import { firstName, headline, milestone, type Occasion, pickFeatured, today, upcoming, when } from '../contacts/occasions';
 import { useCall } from '../follow-up/use-call';
+import { backupDue } from '../journal/backup-due';
 import { describeWhen, type Journal } from '../journal/journal';
 import { useJournal } from '../journal/provider';
 import { interactions, MAX_SUGGESTIONS, picked } from '../journal/setup';
@@ -132,6 +133,7 @@ function Hello({ suggestion, onOpen, onNotNow }: { suggestion: Journal['suggesti
 function backupStatus(state: ReturnType<typeof useJournal>['state']): string {
   if (state.status === 'loading') return '';
   if (state.status === 'error') return "Kinship can't open your rings and notes";
+  if (backupDue(state, state.lastBackupAt, Date.now())) return state.lastBackupAt === undefined ? 'Time to make a backup. Your rings and notes are only on this phone' : `Time for a new backup. The last was ${describeWhen(state.lastBackupAt, Date.now())}`;
   if (state.lastBackupAt !== undefined) return `Last backup made ${describeWhen(state.lastBackupAt, Date.now())}`;
   return state.people.length > 0 ? 'Your rings and notes are only on this phone' : 'Restore rings and notes from another phone';
 }
@@ -190,7 +192,7 @@ function Home({ index, datesSkipped }: ShownContacts) {
               {favorites.map((c) => <Favorite key={c.id} contact={c} onOpen={open} />)}
             </View>
           ) : (
-            <Text style={{ color: t.muted, lineHeight: 24 }}>Star someone in your phone's contacts app and they'll show up here.</Text>
+            <Text style={{ color: t.muted, lineHeight: 24 }}>Tap the star on someone's page and they'll show up here.</Text>
           )}
         </View>
         {hello.length > 0 ? (
@@ -210,7 +212,7 @@ function Home({ index, datesSkipped }: ShownContacts) {
         <Link href="/backup" asChild>
           <Pressable accessibilityRole="button" style={{ minHeight: 56, justifyContent: 'center', borderTopWidth: 1, borderTopColor: t.line, paddingTop: 16 }}>
             <Text style={{ fontWeight: '600' }}>Backup</Text>
-            <Text style={{ color: t.muted, fontSize: 15 }}>{backupStatus(journal)}</Text>
+            <Text style={{ fontSize: 15, ...(journal.status === 'ready' && backupDue(journal, journal.lastBackupAt, Date.now()) ? { color: t.accent, fontWeight: '600' } : { color: t.muted }) }}>{backupStatus(journal)}</Text>
           </Pressable>
         </Link>
         <Link href="/settings" asChild>

@@ -48,6 +48,8 @@ interface JournalValue {
   setAccount: (contact: Reachable, account: LinkedAccount | undefined) => Promise<void>;
   /** Keeps up with someone whose contact was just edited here. */
   contactEdited: (personId: string, contact: Reachable) => Promise<void>;
+  /** Frees their place in a ring. What was saved about them stays, in case they come back. */
+  contactDeleted: (personId: string) => Promise<void>;
   /** Notes a merge before it's made, so it can always be taken back. Returns its id. */
   planMerge: (parts: readonly (MergePart & { contactId: string })[]) => Promise<string>;
   /** Moves everyone in the merge to the one contact. */
@@ -230,6 +232,12 @@ export function JournalProvider({ children }: { children: ReactNode }) {
         await change((j, now, before) => ({
           people: before.people.filter((p) => (j.matches.canonical.get(p.id) ?? p.id) === personId).map((p) => ({ ...p, ...detailsOf(contact), updatedAt: now })),
         }));
+      },
+      contactDeleted: async (personId: string) => {
+        await change((j, now) => {
+          const ring = j.relationships.get(personId)?.ring;
+          return ring && ring !== 'dormant' ? { events: [{ type: 'tier_set', ring: 'dormant', contactId: personId, at: now }] } : null;
+        });
       },
       planMerge: (parts: readonly (MergePart & { contactId: string })[]) =>
         inTurn(async ({ store, saved: before }) => {

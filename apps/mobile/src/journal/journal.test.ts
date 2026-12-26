@@ -3,6 +3,7 @@ import type { VaultContact, VaultGround } from '@kinship/core';
 import { DAY_MS, type DunbarEvent } from '@kinship/dunbar';
 import { describe, expect, it } from 'vitest';
 import { parseSummaries } from '../contacts/model';
+import { backupDue } from './backup-due';
 import { buildJournal, describeWhen, personAfterMerge, type EventDraft, planRing, planSnooze, planTalk, ringMembers } from './journal';
 import { afterMerge, detailsOf, matchPeople, staleDetails } from './match';
 import { interactions, LOGGABLE, picked, pickedAlgorithm } from './setup';
@@ -210,6 +211,19 @@ describe('JournalStore', () => {
     expect(await store.dismissedAccounts()).toEqual(['did:plc:a']);
     expect(await store.recoveryCode()).toBe('ABCD');
   });
+});
+
+describe('backupDue', () => {
+  const data = (...at: number[]) => ({ people: at.map((t, i) => person(i + 1, 'Nora', { updatedAt: t })), grounds: [], events: [] });
+  const ago = (days: number) => NOW - days * DAY_MS;
+  it.each<[string, ReturnType<typeof data>, number | undefined, boolean]>([
+    ['nothing saved', data(), undefined, false],
+    ['new here', data(ago(3)), undefined, false],
+    ['never backed up in weeks', data(ago(20), ago(1)), undefined, true],
+    ['old backup and new changes', data(ago(1)), ago(15), true],
+    ['old backup and nothing new', data(ago(90)), ago(60), false],
+    ['recent backup', data(ago(1)), ago(5), false],
+  ])('%s', (_, d, last, expected) => expect(backupDue(d, last, NOW)).toBe(expected));
 });
 
 describe('merging two contacts', () => {

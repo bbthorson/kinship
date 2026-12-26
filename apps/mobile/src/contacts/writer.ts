@@ -14,6 +14,8 @@ interface NativeStore {
   read(contactId: string): Promise<unknown>;
   save(contactId: string, plan: string): Promise<unknown>;
   create(plan: string): Promise<unknown>;
+  delete(contactId: string, plan: string): Promise<unknown>;
+  star(contactId: string, starred: boolean): Promise<unknown>;
   join(plan: string): Promise<unknown>;
   separate(plan: string): Promise<unknown>;
   accounts(): Promise<unknown>;
@@ -66,6 +68,17 @@ export const saveContact = (id: string, plan: Plan): Promise<SaveResult> => savi
 
 export const createContact = (home: StoreAccount | null, rows: Edit[]): Promise<SaveResult> =>
   saving(rows, () => native.create(JSON.stringify({ account: home?.type && home.name ? { type: home.type, name: home.name } : null, rows })));
+
+/** Deletes a contact from every account, if it's still what was shown. */
+export async function deleteContact(id: string, shown: StoredContact): Promise<{ ok: true } | Failed> {
+  const result = await changing(() => native.delete(id, JSON.stringify({ versions: Object.fromEntries(shown.raws.map((r) => [r.id, r.version])) })));
+  return result.ok ? { ok: true } : result;
+}
+
+export async function starContact(id: string, starred: boolean): Promise<{ ok: true } | Failed> {
+  const result = await changing(() => native.star(id, starred));
+  return result.ok ? { ok: true } : result;
+}
 
 /** Shows contacts as one, under the name in `nameRow`. Each keeps its own entries, so it can be taken back. */
 export async function mergeContacts(parts: readonly MergePart[], nameRow: string | null): Promise<{ ok: true; id: string } | Failed> {

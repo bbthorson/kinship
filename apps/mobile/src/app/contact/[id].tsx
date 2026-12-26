@@ -1,12 +1,13 @@
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { type ReactNode, useEffect, useState } from 'react';
-import { ActivityIndicator, KeyboardAvoidingView, Pressable, ScrollView, View } from 'react-native';
+import { ActivityIndicator, KeyboardAvoidingView, Pressable, ScrollView, ToastAndroid, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { capitalize, formatAddress, formatDate, formatLabel, mailUrl, mainNumber, mapUrl, webUrl } from '../../contacts/format';
 import type { ContactDetail } from '../../contacts/model';
 import { loadDetail } from '../../contacts/native';
 import { milestone, type Occasion, today, upcoming, when } from '../../contacts/occasions';
 import { useContacts } from '../../contacts/provider';
+import { starContact } from '../../contacts/writer';
 import { useCall } from '../../follow-up/use-call';
 import { useJournal } from '../../journal/provider';
 import { CHANNELS } from '../../messaging/channels';
@@ -160,8 +161,20 @@ export default function ContactScreen() {
   const insets = useSafeAreaInsets();
   const { id } = useLocalSearchParams<{ id: string }>();
   const router = useRouter();
-  const { revision } = useContacts();
+  const { revision, reload } = useContacts();
   const [loaded, setLoaded] = useState<Awaited<ReturnType<typeof loadDetail>> | undefined>();
+
+  // Shown at once, then replaced by what Android says when the contact is read again.
+  const [tapped, setTapped] = useState<boolean>();
+  useEffect(() => setTapped(undefined), [loaded]);
+  const starred = tapped ?? loaded?.contact.isFavourite ?? false;
+  const star = async () => {
+    setTapped(!starred);
+    const result = await starContact(id, !starred).catch(() => undefined);
+    if (result?.ok) return void reload();
+    setTapped(undefined);
+    ToastAndroid.show(result?.reason === 'denied' || result?.reason === 'never' ? 'Kinship needs your OK to change contacts' : "Couldn't save that", ToastAndroid.SHORT);
+  };
 
   useEffect(() => {
     let current = true;
@@ -178,10 +191,10 @@ export default function ContactScreen() {
     <View style={{ flex: 1, paddingTop: insets.top }}>
       <Header>
         <View style={{ flex: 1 }} />
-        {loaded?.contact.isFavourite ? (
-          <View accessible accessibilityLabel="Favorite" style={{ width: 48, height: 48, alignItems: 'center', justifyContent: 'center' }}>
-            <Icon name="star" color={t.star} filled />
-          </View>
+        {loaded ? (
+          <Pressable accessibilityRole="switch" accessibilityState={{ checked: starred }} accessibilityLabel="Favorite" onPress={() => void star()} style={{ width: 48, height: 48, alignItems: 'center', justifyContent: 'center' }}>
+            <Icon name="star" color={starred ? t.star : t.text} filled={starred} />
+          </Pressable>
         ) : null}
         {loaded ? (
           <Pressable accessibilityRole="button" accessibilityLabel={`Edit ${loaded.contact.displayName}`} onPress={() => router.push({ pathname: '/edit/[id]', params: { id } })} style={{ width: 48, height: 48, alignItems: 'center', justifyContent: 'center' }}>

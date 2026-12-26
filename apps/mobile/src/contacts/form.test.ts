@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { alreadyWith, canBeFound, type ContactForm, emptyForm, type Entry, kindLabel, newEntry, planCreate, planEdit, problems, toForm, unreadableDates, wasSaved } from './form';
+import { alreadyWith, canBeFound, type ContactForm, describeDelete, emptyForm, type Entry, kindLabel, newEntry, planCreate, planEdit, problems, toForm, unreadableDates, wasSaved } from './form';
 import type { ContactSummary } from './model';
 import { describeHome, homeForNew, MIME, type RawContact, type StoredContact, type StoredRow, type Values } from './stored';
 
@@ -184,5 +184,12 @@ describe('checking after saving', () => {
     expect(wasSaved(edits, after('4145550150'))).toBe(true);
     expect(wasSaved(edits, after('4145550142'))).toBe(false);
     expect(wasSaved(edits, nora)).toBe(false);
+  });
+});
+
+describe('deleting a contact', () => {
+  it('says everywhere they go from, and which apps may still list them', () => {
+    const both = stored(raw('1', [nameRow('10', 'Nora', 'Whitfield')], { accountName: 'nora@x.example' }), whatsapp('2', [nameRow('20', 'Nora', 'W', false)]), raw('3', [], { accountType: null, accountName: null }));
+    expect(describeDelete(both)).toEqual({ name: 'Nora Whitfield', copies: 'Google (nora@x.example) and this phone', appsWithCopy: ['WhatsApp'] });
   });
 });

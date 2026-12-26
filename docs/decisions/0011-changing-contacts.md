@@ -43,7 +43,16 @@ allowed, it usually grants changing without asking again. So the permission scre
 contact only when you save an edit or tap Merge. `expo-contacts` reports no access unless both are granted, which would hide
 everyone's contacts after an update, so `permission.ts` checks them apart.
 
+## Starring and deleting (2026-12-26)
+
+- The star is Android's own, so every contacts app shows it.
+- Deleting removes every copy in one batch, but only if the contact is still exactly what was on screen: the same copies,
+  none changed since. The question names the accounts it goes from, and says Kinship can't undo it.
+- A contact that only an app such as WhatsApp keeps can't be deleted here. An app's own copy is deleted with the rest, but
+  the app may list the person again.
+- Someone deleted here leaves their ring, so their place is free. Talks and notes stay in Kinship in case they come back.
+
 ## Not yet
 
-Deleting a contact, photos, nicknames, related people and websites. Those still show on the contact's page and are left
-as they are. Merging duplicates is decision 0012.
+Photos, nicknames, related people and websites. Those still show on the contact's page and are left as they are.
+Merging duplicates is decision 0012.
