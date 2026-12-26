@@ -49,6 +49,10 @@ jobs:
         working-directory: apps/broker
         run: npx wrangler deploy --dry-run --outdir "$RUNNER_TEMP/broker"
 
+      - name: Bundle the site
+        working-directory: apps/site
+        run: npx wrangler deploy --dry-run --outdir "$RUNNER_TEMP/site"
+
       # Bundle the Android app's JavaScript. This catches bad imports and
       # version mismatches, not native build problems.
       - name: Bundle the Android app

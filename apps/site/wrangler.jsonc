@@ -1,10 +1,25 @@
 {
-  // The public page that identifies Kinship to AT Protocol sign-in (decision 0007). Stores and logs nothing.
+  // Kinship landing page, privacy policy, waitlist API, and AT Protocol OAuth client metadata (decision 0007).
+  // Assets stay bundled inside the Worker script rather than Workers Static Assets so uploads can pass credential-swapping proxies.
   "name": "kinship-site",
-  "main": "src/worker.js",
+  "main": "src/worker.ts",
   "compatibility_date": "2026-10-13",
-  "rules": [{ "type": "Text", "globs": ["**/*.html"] }],
+  "compatibility_flags": ["nodejs_compat"],
+  "rules": [{ "type": "Data", "globs": ["**/*.woff2"], "fallthrough": true }],
   "workers_dev": false,
   "preview_urls": false,
-  "routes": [{ "pattern": "kinship.voxpop.audio", "custom_domain": true }]
+  "routes": [{ "pattern": "kinship.voxpop.audio", "custom_domain": true }],
+  "d1_databases": [
+    {
+      "binding": "WAITLIST_DB",
+      "database_name": "kinship-site-waitlist",
+      "database_id": "93d4c0f1-9d06-46d7-91fb-ad4f2bdc0ecc",
+      "migrations_dir": "migrations"
+    }
+  ],
+  "observability": {
+    "enabled": true,
+    "logs": { "enabled": true, "head_sampling_rate": 1 },
+    "traces": { "enabled": true, "head_sampling_rate": 0.05 }
+  }
 }

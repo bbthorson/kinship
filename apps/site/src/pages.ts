@@ -1,0 +1,472 @@
+import { renderMarkSvg, renderPlateOneSvg, renderRingsSvg, renderSeasonSpecimenSvg } from './garden-svg';
+
+export const GITHUB_URL = 'https://github.com/bbthorson/kinship';
+export const WAITLIST_SUCCESS_MESSAGE = "You're on the list. We'll send a short note when an Android build is ready.";
+
+function escapeHtml(text: string): string {
+  return text
+    .replaceAll('&', '&amp;')
+    .replaceAll('<', '&lt;')
+    .replaceAll('>', '&gt;')
+    .replaceAll('"', '&quot;')
+    .replaceAll("'", '&#39;');
+}
+
+function renderDocument(opts: {
+  title: string;
+  description: string;
+  assetVersion: string;
+  skipTarget: string;
+  body: string;
+  includeScript?: boolean;
+}): string {
+  const v = encodeURIComponent(opts.assetVersion);
+  const mark = renderMarkSvg(26);
+  const footerMark = renderMarkSvg(22);
+  const scriptTag = opts.includeScript ? `<script src="/app.js?v=${v}" defer></script>` : '';
+
+  return `<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="robots" content="noindex">
+  <title>${escapeHtml(opts.title)}</title>
+  <meta name="description" content="${escapeHtml(opts.description)}">
+  <meta property="og:title" content="${escapeHtml(opts.title)}">
+  <meta property="og:description" content="${escapeHtml(opts.description)}">
+  <meta property="og:type" content="website">
+  <meta property="og:url" content="https://kinship.voxpop.audio/">
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="preload" href="/fonts/literata-latin.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="/fonts/figtree-latin.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="/styles.css?v=${v}">
+  ${scriptTag}
+</head>
+<body>
+  <header class="site-header">
+    <a href="#${opts.skipTarget}" class="skip-link visually-hidden">Skip to content</a>
+    <div class="container header-inner">
+      <a href="/" class="brand-link">
+        ${mark}
+        <span class="wordmark">Kinship</span>
+      </a>
+      <nav class="site-nav" aria-label="Primary">
+        <ul>
+          <li><a href="/#research">Research</a></li>
+          <li><a href="/#the-app">The app</a></li>
+          <li><a href="/#waitlist">Early access</a></li>
+          <li><a href="${GITHUB_URL}">GitHub</a></li>
+        </ul>
+      </nav>
+    </div>
+  </header>
+  <main>
+    ${opts.body}
+  </main>
+  <footer class="site-footer">
+    <div class="container footer-inner">
+      <div class="footer-brand">
+        ${footerMark}
+        <p><strong>Your contacts, closer.</strong> Kinship is in development for Android.</p>
+      </div>
+      <div class="footer-links">
+        <a href="/privacy">Privacy</a>
+        <a href="${GITHUB_URL}">GitHub</a>
+        <a href="/#references">References</a>
+      </div>
+    </div>
+  </footer>
+</body>
+</html>`;
+}
+
+function cite(n: number): string {
+  return `<sup class="cite-ref"><a href="#ref-${n}" aria-label="Reference ${n}">[${n}]</a></sup>`;
+}
+
+export function renderLandingPage(opts: { joined?: boolean; error?: string; assetVersion: string }): string {
+  const statusText = opts.joined ? WAITLIST_SUCCESS_MESSAGE : opts.error ? opts.error : '';
+  const statusState = opts.joined ? 'ok' : opts.error ? 'error' : '';
+
+  const body = `
+    <section class="hero">
+      <div class="container">
+        <div class="hero-copy">
+          <p class="hero-eyebrow">${renderMarkSvg(18)}<span>A contacts app, grown gently</span></p>
+          <h1 id="main-content" tabindex="-1">Friendship, studied and put into practice</h1>
+          <p class="hero-lead">Plenty of apps are built to keep you scrolling. Kinship is a contacts app built on research into how friendships last. It helps you notice who's gone quiet, then sends you off to talk to them.</p>
+          <div class="btn-row hero-actions">
+            <a href="#research" class="btn btn-primary">Read the research</a>
+            <a href="#waitlist" class="btn btn-secondary">Join the waitlist</a>
+            <span class="hero-status">In development for Android</span>
+          </div>
+        </div>
+
+        <figure class="plate-figure">
+          <div class="plate-frame">
+            ${renderPlateOneSvg()}
+          </div>
+          <figcaption class="plate-caption">
+            <p class="plate-title">
+              <span><strong>Plate 1.</strong> A friendship, as it grows in Kinship</span>
+              <span class="plate-hint">Choose a note to highlight it on the plate</span>
+            </p>
+            <ul class="plate-legend" aria-label="Plate 1 notes">
+              <li>
+                <button type="button" class="legend-btn" data-legend="a" aria-pressed="false">
+                  <span class="callout-letter" aria-hidden="true">a</span>
+                  <span><strong>The flower</strong> is what you share. Everyone from work grows the same kind, and so does everyone from rugby.</span>
+                </button>
+              </li>
+              <li>
+                <button type="button" class="legend-btn" data-legend="b" aria-pressed="false">
+                  <span class="callout-letter" aria-hidden="true">b</span>
+                  <span><strong>Its height</strong> is history. It grows with the days you've talked, and never shrinks.</span>
+                </button>
+              </li>
+              <li>
+                <button type="button" class="legend-btn" data-legend="c" aria-pressed="false">
+                  <span class="callout-letter" aria-hidden="true">c</span>
+                  <span><strong>Its bloom</strong> is how recently you talked. After a long gap the plant rests, and a call brings it back.</span>
+                </button>
+              </li>
+              <li>
+                <button type="button" class="legend-btn" data-legend="d" aria-pressed="false">
+                  <span class="callout-letter" aria-hidden="true">d</span>
+                  <span><strong>Where it stands</strong> is closeness. Your closest people are at the front.</span>
+                </button>
+              </li>
+            </ul>
+          </figcaption>
+        </figure>
+      </div>
+    </section>
+
+    <section id="research" class="stat-band">
+      <div class="container">
+        <div class="stat-layout reveal">
+          <p class="stat-figure" aria-hidden="true">50%</p>
+          <div class="stat-body">
+            <h2>50% higher odds of survival for people with stronger relationships</h2>
+            <p>That's the average across 148 studies and 308,849 people, over each study's follow-up period.${cite(1)} It's a link, not proof that friendship lengthens a life. The authors found it comparable to well-established risks for early death.</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="findings-section">
+      <div class="container">
+        <div class="section-header">
+          <p class="section-kicker">The evidence</p>
+          <h2>Three findings behind the app</h2>
+        </div>
+
+        <article class="finding reveal">
+          <div class="finding-grid">
+            <div class="finding-text">
+              <span class="finding-num">Finding 01</span>
+              <h3>Closeness comes in layers</h3>
+              <p>Across many kinds of human groups, people gather in sizes that roughly triple: 3 to 5, then 9 to 15, then 30 to 45.${cite(2)}</p>
+              <p class="in-kinship"><strong>In Kinship:</strong> you place people in rings of about those sizes. A full ring asks you to choose, because time is limited too.</p>
+              <div class="ring-table-wrap">
+                <table class="ring-table">
+                  <caption>Ring sizes in Kinship compared with group sizes found in research</caption>
+                  <thead>
+                    <tr>
+                      <th scope="col">Ring</th>
+                      <th scope="col">Up to, in Kinship</th>
+                      <th scope="col">Groups found</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    <tr>
+                      <th scope="row">Closest</th>
+                      <td>5</td>
+                      <td>3 to 5</td>
+                    </tr>
+                    <tr>
+                      <th scope="row">Close friends</th>
+                      <td>15</td>
+                      <td>9 to 15</td>
+                    </tr>
+                    <tr>
+                      <th scope="row">Friends</th>
+                      <td>50</td>
+                      <td>30 to 45</td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+            </div>
+            <div class="rings-visual">
+              ${renderRingsSvg()}
+            </div>
+          </div>
+        </article>
+
+        <article class="finding reveal">
+          <div class="finding-text">
+            <span class="finding-num">Finding 02</span>
+            <h3>Even close friendships fade without contact</h3>
+            <p>Researchers followed 25 students for 18 months as they left school for university or work. On average they grew closer to family and less close to friends, even their closest ones. Friendships given more time held up better.${cite(3)}</p>
+            <p class="in-kinship"><strong>In Kinship:</strong> a plant goes from bloom to green to resting as time passes. Nothing dies, and nothing you've grown is lost.</p>
+          </div>
+          <div class="triptych">
+            <figure class="specimen-card">
+              ${renderSeasonSpecimenSvg('bloom')}
+              <figcaption>Talked lately</figcaption>
+            </figure>
+            <figure class="specimen-card">
+              ${renderSeasonSpecimenSvg('green')}
+              <figcaption>A while ago</figcaption>
+            </figure>
+            <figure class="specimen-card">
+              ${renderSeasonSpecimenSvg('rest')}
+              <figcaption>Long quiet</figcaption>
+            </figure>
+          </div>
+        </article>
+
+        <article class="finding reveal">
+          <div class="finding-grid">
+            <div class="finding-text">
+              <span class="finding-num">Finding 03</span>
+              <h3>We hold back, and it's more welcome than we think</h3>
+              <p>In two experiments, people picked an old friend they'd be happy to hear from again, and were given time to write. Only 28% and 37% sent the message.${cite(4)} In other experiments, people consistently underestimated how much a hello would be appreciated.${cite(5)}</p>
+              <p class="in-kinship"><strong>In Kinship:</strong> home suggests a person or two, with call and message buttons right there. The distance between meaning to and doing it is one tap.</p>
+            </div>
+            <figure class="chart-card">
+              <figcaption class="chart-title">People asked to write to an old friend</figcaption>
+              <ul class="chart-list">
+                <li>
+                  <div class="chart-meta">
+                    <span class="chart-label">First experiment</span>
+                    <span class="chart-sample">453 people</span>
+                  </div>
+                  <div class="chart-track" aria-hidden="true">
+                    <div class="chart-fill chart-fill-exp1"></div>
+                  </div>
+                  <p class="chart-value">28% sent it</p>
+                </li>
+                <li>
+                  <div class="chart-meta">
+                    <span class="chart-label">Second experiment</span>
+                    <span class="chart-sample">604 people</span>
+                  </div>
+                  <div class="chart-track" aria-hidden="true">
+                    <div class="chart-fill chart-fill-exp2"></div>
+                  </div>
+                  <p class="chart-value">37% sent it</p>
+                </li>
+              </ul>
+              <div class="chart-scale" aria-hidden="true">
+                <span>0%</span>
+                <span>25%</span>
+                <span>50%</span>
+                <span>75%</span>
+                <span>100%</span>
+              </div>
+            </figure>
+          </div>
+        </article>
+      </div>
+    </section>
+
+    <section id="the-app" class="section-dark">
+      <div class="container">
+        <div class="dark-intro reveal">
+          <p class="section-kicker">How it works</p>
+          <h2>A contacts app you're meant to put down</h2>
+          <p>There's no feed to keep up with, and there are no likes and no followers. Kinship suggests someone, opens the calling or messaging app you already use, and gets out of the way.</p>
+        </div>
+        <ul class="pillars reveal">
+          <li>
+            <h3>It replaces your contacts app.</h3>
+            <p>Add, edit and merge the contacts already on your phone, from all your accounts.</p>
+          </li>
+          <li>
+            <h3>It remembers what you'd forget.</h3>
+            <p>Birthdays, when you last talked, and what to ask next time.</p>
+          </li>
+          <li>
+            <h3>It's private.</h3>
+            <p>No account needed. Your rings, talks and notes are encrypted on your phone, and Kinship never reads your messages or call log.</p>
+          </li>
+        </ul>
+      </div>
+    </section>
+
+    <section id="waitlist" class="waitlist-section">
+      <div class="container">
+        <div class="waitlist-card reveal">
+          <div class="waitlist-head">
+            ${renderMarkSvg(28)}
+            <h2>Hear when the Android app is ready</h2>
+          </div>
+          <p class="waitlist-lead">Kinship is in development for Android. Leave an email and we'll send a short note when there's a build to try. Nothing else.</p>
+          <form id="waitlist-form" class="waitlist-form" action="/api/waitlist" method="POST">
+            <div class="field-group">
+              <label for="waitlist-email">Email address</label>
+              <span id="waitlist-hint" class="field-hint">We only store your address to tell you when Kinship is ready to try.</span>
+              <div class="input-row">
+                <input
+                  type="email"
+                  id="waitlist-email"
+                  name="email"
+                  autocomplete="email"
+                  inputmode="email"
+                  autocorrect="off"
+                  autocapitalize="none"
+                  spellcheck="false"
+                  enterkeyhint="done"
+                  required
+                  aria-invalid="false"
+                  aria-describedby="waitlist-hint"
+                  data-error="waitlist-email-error"
+                  placeholder="you@example.com"
+                >
+                <button id="waitlist-submit" type="submit" class="btn btn-primary">Notify me</button>
+              </div>
+              <span id="waitlist-email-error" class="error-msg">Please enter a valid email address.</span>
+            </div>
+            <div class="honeypot" aria-hidden="true">
+              <label for="waitlist-website">Website</label>
+              <input type="text" id="waitlist-website" name="website" tabindex="-1" autocomplete="off">
+            </div>
+            <p id="waitlist-status" class="form-status" role="status" data-state="${escapeHtml(statusState)}">${escapeHtml(statusText)}</p>
+          </form>
+          <div class="waitlist-links">
+            <span>Follow the work on <a href="${GITHUB_URL}">GitHub</a></span>
+            <a href="/privacy">Read the privacy notes</a>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="limits-section">
+      <div class="container">
+        <div class="section-header">
+          <p class="section-kicker">Honest limits</p>
+          <h2>What the research doesn't settle</h2>
+        </div>
+        <ul class="limits-grid reveal">
+          <li>
+            <h3>There's no magic number of friends.</h3>
+            <p>You may have heard that people can keep up with 150. A 2021 study found the method behind that figure can't support any single number.${cite(6)} Our rings are there to help you choose. They don't measure you.</p>
+          </li>
+          <li>
+            <h3>How often to talk is our guess.</h3>
+            <p>Kinship starts with a week, a month and three months for the first three rings. Those gaps are ours, not from a study.</p>
+          </li>
+          <li>
+            <h3>Some of these studies are small.</h3>
+            <p>The one on fading friendships followed 25 students at one point in their lives. Yours may work differently.</p>
+          </li>
+          <li>
+            <h3>Kinship itself hasn't been studied.</h3>
+            <p>It's built on research about friendship. Nobody has tested yet whether the app strengthens one.</p>
+          </li>
+        </ul>
+      </div>
+    </section>
+
+    <section id="references" class="references-section">
+      <div class="container">
+        <h2>References</h2>
+        <ol class="ref-list">
+          <li id="ref-1">Holt-Lunstad J, Smith TB, Layton JB (2010). Social relationships and mortality risk: a meta-analytic review. <cite>PLoS Medicine</cite> 7, e1000316. <a href="https://doi.org/10.1371/journal.pmed.1000316">doi.org/10.1371/journal.pmed.1000316</a></li>
+          <li id="ref-2">Zhou W-X, Sornette D, Hill RA, Dunbar RIM (2005). Discrete hierarchical organization of social group sizes. <cite>Proceedings of the Royal Society B</cite> 272, 439–444. <a href="https://doi.org/10.1098/rspb.2004.2970">doi.org/10.1098/rspb.2004.2970</a></li>
+          <li id="ref-3">Roberts SGB, Dunbar RIM (2015). Managing relationship decay: network, gender, and contextual effects. <cite>Human Nature</cite> 26, 426–450. <a href="https://doi.org/10.1007/s12110-015-9242-7">doi.org/10.1007/s12110-015-9242-7</a></li>
+          <li id="ref-4">Aknin LB, Sandstrom GM (2024). People are surprisingly hesitant to reach out to old friends. <cite>Communications Psychology</cite> 2, 34. <a href="https://doi.org/10.1038/s44271-024-00075-8">doi.org/10.1038/s44271-024-00075-8</a></li>
+          <li id="ref-5">Liu PJ, Rim S, Min L, Min KE (2023). The surprise of reaching out: Appreciated more than we think. <cite>Journal of Personality and Social Psychology</cite> 124, 754–771. <a href="https://doi.org/10.1037/pspi0000402">doi.org/10.1037/pspi0000402</a></li>
+          <li id="ref-6">Lindenfors P, Wartel A, Lind J (2021). 'Dunbar's number' deconstructed. <cite>Biology Letters</cite> 17, 20210158. <a href="https://doi.org/10.1098/rsbl.2021.0158">doi.org/10.1098/rsbl.2021.0158</a></li>
+        </ol>
+      </div>
+    </section>
+  `;
+
+  return renderDocument({
+    title: 'Kinship — Your contacts, closer',
+    description: 'A contacts app built on research into how friendships last. In development for Android.',
+    assetVersion: opts.assetVersion,
+    skipTarget: 'main-content',
+    body,
+    includeScript: true,
+  });
+}
+
+export function renderPrivacyPage(opts: { assetVersion: string }): string {
+  const body = `
+    <div class="prose-page">
+      <div class="container">
+        <article class="prose-shell">
+          <h1 id="main-content" tabindex="-1">Privacy</h1>
+          <p class="prose-updated">Draft privacy notes · Last updated December 26, 2026</p>
+
+          <section>
+            <h2>This website</h2>
+            <p>This site sets no cookies, runs no analytics or ad trackers, and makes no third-party requests. Its fonts are served directly from this domain.</p>
+            <p>If you leave your email on the early-access waitlist, we store only your email address and the time you signed up in a Cloudflare D1 database so we can send a note when an Android build is ready. We don't sell or share that list.</p>
+          </section>
+
+          <section>
+            <h2>The Android app</h2>
+            <ul>
+              <li><strong>Your contacts stay on your phone.</strong> Kinship reads and edits the contacts already in Android's contacts database. It doesn't move them to our servers, and uninstalling Kinship leaves your contacts intact.</li>
+              <li><strong>Everything Kinship adds is encrypted on device.</strong> Your rings, private labels, logged talks, and notes live in an encrypted SQLite database (SQLCipher) whose key stays in Android's Keystore.</li>
+              <li><strong>Backups stay yours.</strong> Encrypted backup files use XChaCha20-Poly1305 with a recovery code generated on your phone. Kinship never sees your backup files or recovery code and can't recover a lost code.</li>
+              <li><strong>No call log or message reading.</strong> Kinship never asks for permission to read your call log, messages, or notifications.</li>
+            </ul>
+          </section>
+
+          <section>
+            <h2>Optional Bluesky sign-in</h2>
+            <p>You don't need an account to use Kinship. If you choose to sign in with an AT Protocol account (such as Bluesky), this domain serves the public metadata file at <a href="/oauth-client-metadata.json"><code>/oauth-client-metadata.json</code></a> that identifies the app during sign-in.</p>
+            <ul>
+              <li><strong>One permission.</strong> Kinship asks only for <code>app.bsky.contact.getMatches</code> so it can read matches Bluesky's Find Friends has already made. It can't post, follow, or change anything on your account.</li>
+              <li><strong>No contact uploads.</strong> Kinship compares names on your phone and asks you to confirm each link. It never uploads your phone contacts to Bluesky.</li>
+              <li><strong>Recent posts (optional).</strong> When enabled, opening a linked person's page asks Bluesky's public API for up to two of their newest posts without sending your sign-in. You can turn this off in Settings.</li>
+            </ul>
+          </section>
+
+          <section>
+            <h2>Open source</h2>
+            <p>Kinship is being built in the open at <a href="${GITHUB_URL}">github.com/bbthorson/kinship</a>. You can inspect how the app, backup encryption, and this website handle your data directly.</p>
+          </section>
+        </article>
+      </div>
+    </div>
+  `;
+
+  return renderDocument({
+    title: 'Privacy — Kinship',
+    description: 'How the Kinship website, Android app, and optional Bluesky sign-in handle your data.',
+    assetVersion: opts.assetVersion,
+    skipTarget: 'main-content',
+    body,
+    includeScript: false,
+  });
+}
+
+export function renderNotFoundPage(opts: { assetVersion: string }): string {
+  const body = `
+    <div class="not-found">
+      <div class="container">
+        ${renderMarkSvg(42)}
+        <h1 id="main-content" tabindex="-1">Page not found</h1>
+        <p>That address isn't part of Kinship. Head back to the main page to read the research or join the Android waitlist.</p>
+        <a href="/" class="btn btn-primary">Back to Kinship</a>
+      </div>
+    </div>
+  `;
+
+  return renderDocument({
+    title: 'Page not found — Kinship',
+    description: 'The requested page could not be found.',
+    assetVersion: opts.assetVersion,
+    skipTarget: 'main-content',
+    body,
+    includeScript: false,
+  });
+}
