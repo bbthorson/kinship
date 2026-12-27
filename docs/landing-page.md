@@ -1,6 +1,6 @@
 # Landing page copy
 
-Status: live preview (2026-12-26). Built in `apps/site` and deployed at `kinship.voxpop.audio` with `noindex`
+Status: live preview (2026-12-27). Built in `apps/site` and deployed at `kinship.voxpop.audio` with `noindex`
 until the name and research review below are settled. Brand and voice are in [`brand.md`](brand.md).
 
 Numbers in brackets point to the references.
@@ -12,7 +12,7 @@ Numbers in brackets point to the references.
 Plenty of apps are built to keep you scrolling. Kinship is a contacts app built on research into how friendships last.
 It helps you notice who's gone quiet, then sends you off to talk to them.
 
-Button: **Read the research**. Beside it: In development for Android
+Buttons: **Read the research**, **Join the waitlist**. Beside them: In development for Android, with iOS to follow
 
 ### Plate 1. A friendship, as it grows in Kinship
 
@@ -80,6 +80,7 @@ messaging app you already use, and gets out of the way.
 - **It remembers what you'd forget.** Birthdays, when you last talked, and what to ask next time.
 - **It's private.** No account needed. Your rings, talks and notes are encrypted on your phone, and Kinship never reads
   your messages or call log.
+- **It's free for you.** No personal subscription, no ads, and no lock-in—your contacts stay yours. Later, paid tools for clubs and groups will fund the work.
 
 ## What the research doesn't settle
 
@@ -126,7 +127,7 @@ messaging app you already use, and gets out of the way.
 
 ## Footer
 
-**Your contacts, closer**. Kinship is in development for Android
+**Your contacts, closer**. Kinship is in development for Android, with iOS to follow
 
 ---
 
@@ -140,3 +141,7 @@ messaging app you already use, and gets out of the way.
 
 - **Citations & evidence pack:** See [`research.md`](research.md) for the full three-beat evidence pack, caveats, and beat-to-product mapping. References 1, 4, and 2 were read in full; reference 9 Methods 1–7 and Results 1–4 were verified; reference 10 was verified via APA PDF pp. 1–7 (Tables 1–2); and references 3, 5, 6, 7, 8, and 11 were spot-checked against primary publisher/PubMed/PMC records on 2026-12-26.
 - **App claims:** `/` and `/privacy` were audited against `apps/mobile` 0.8.0 (SQLCipher/Keystore, XChaCha20-Poly1305 backups, Android permissions, and Bluesky public API lookups for follows, handle lookups, Germ availability, and optional recent posts). `/privacy` wording was updated for recovery codes and public Bluesky API lookups.
+
+## Verification notes (2026-12-27)
+
+- **Strategy alignment:** Added the 4th pillar (free for individuals; future paid tools for clubs and groups) and updated platform framing across `/` and `/privacy` to Android first, with iOS to follow. Unbuilt Spaces and group directory features stay off public current-app claims per [`brand.md`](brand.md). `apps/site/src/og-image.png` was left unchanged (`"Android, in development"` remains accurate).

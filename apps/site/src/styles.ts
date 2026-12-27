@@ -850,14 +850,14 @@ a:hover {
 
 .pillars {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 1.75rem 2.25rem;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1.75rem 2.75rem;
   list-style: none;
   margin: 0;
   padding: 0;
 }
 
-@media (max-width: 780px) {
+@media (max-width: 720px) {
   .pillars {
     grid-template-columns: 1fr;
     gap: 1.5rem;
@@ -865,14 +865,14 @@ a:hover {
 }
 
 .pillars li {
-  padding-top: 1.25rem;
-  border-top: 1px solid rgba(140, 203, 169, 0.4);
+  padding-block-start: 1.25rem;
+  border-block-start: 1px solid rgba(140, 203, 169, 0.4);
 }
 
 .pillars h3 {
   font-size: 1.2rem;
   color: var(--on-dark);
-  margin-bottom: 0.5rem;
+  margin-block-end: 0.5rem;
 }
 
 .pillars p {

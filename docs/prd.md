@@ -12,7 +12,9 @@ Target protocol milestone: AT Protocol Spaces Public Beta (2026-12-01). Target e
 > Android app, with iOS later (0004); scoring is replaceable (decision 0001); live sync
 > is a change notice the broker relays to the phone, which pulls the record itself (0002); channel and
 > context spaces are managed spaces with the broker deciding access, which qualifies § 4's claim about
-> broker breaches (0003).
+> broker breaches (0003). Atmosphere Groups, iOS companion sync, a scoped web join/admin surface, and
+> phased non-ATProto onboarding are sketched in `docs/decisions/0015-atmosphere-groups-and-web.md`
+> and `docs/strategy.md`.
 
 ## 1. Executive summary & suite philosophy
 
