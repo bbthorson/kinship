@@ -49,3 +49,16 @@ export const InviteSchema = z.object({
   allowVcfFallback: z.boolean(),
 });
 export type Invite = z.infer<typeof InviteSchema>;
+
+/** Input body for `app.kinship.broker.redeemInvite`. */
+export const RedeemInviteSchema = z.object({
+  token: z.string().min(1).max(512),
+});
+export type RedeemInvite = z.infer<typeof RedeemInviteSchema>;
+
+/** Input body for `app.kinship.broker.decideRequest`. */
+export const DecideRequestSchema = z.object({
+  id: z.string().min(1).max(128),
+  decision: z.enum(['approve', 'deny']),
+});
+export type DecideRequest = z.infer<typeof DecideRequestSchema>;

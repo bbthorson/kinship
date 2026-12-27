@@ -1,7 +1,7 @@
 import { DEFAULT_SITE_CONFIG, type SiteConfig } from './config';
 import { renderMarkSvg, renderPlateOneSvg, renderRingsSvg, renderSeasonSpecimenSvg } from './garden-svg';
 
-export const WAITLIST_SUCCESS_MESSAGE = "You're on the list. We'll send a short note when an Android build is ready.";
+export const WAITLIST_SUCCESS_MESSAGE = "You're on the list. We'll send a short note when a build is ready to try.";
 
 function escapeHtml(text: string): string {
   return text
@@ -83,7 +83,7 @@ function renderDocument(opts: {
     <div class="container footer-inner">
       <div class="footer-brand">
         ${footerMark}
-        <p><strong>${escapeHtml(config.tagline)}.</strong> ${escapeHtml(config.brandName)} is in development for Android.</p>
+        <p><strong>${escapeHtml(config.tagline)}.</strong> ${escapeHtml(config.brandName)} is in development for Android, with iOS to follow.</p>
       </div>
       <div class="footer-links">
         <a href="/privacy">Privacy</a>
@@ -116,7 +116,7 @@ export function renderLandingPage(opts: { joined?: boolean; error?: string; asse
           <div class="btn-row hero-actions">
             <a href="#research" class="btn btn-primary">Read the research</a>
             <a href="#waitlist" class="btn btn-secondary">Join the waitlist</a>
-            <span class="hero-status">In development for Android</span>
+            <span class="hero-status">In development for Android, with iOS to follow</span>
           </div>
         </div>
 
@@ -310,6 +310,10 @@ export function renderLandingPage(opts: { joined?: boolean; error?: string; asse
             <h3>It's private.</h3>
             <p>No account needed. Your rings, talks and notes are encrypted on your phone, and ${brand} never reads your messages or call log.</p>
           </li>
+          <li>
+            <h3>It's free for you.</h3>
+            <p>No personal subscription, no ads, and no lock-in—your contacts stay yours. Later, paid tools for clubs and groups will fund the work.</p>
+          </li>
         </ul>
       </div>
     </section>
@@ -319,9 +323,9 @@ export function renderLandingPage(opts: { joined?: boolean; error?: string; asse
         <div class="waitlist-card reveal">
           <div class="waitlist-head">
             ${renderMarkSvg(28)}
-            <h2>Hear when the Android app is ready</h2>
+            <h2>Hear when it's ready to try</h2>
           </div>
-          <p class="waitlist-lead">${brand} is in development for Android. Leave an email and we'll send a short note when there's a build to try. Nothing else.</p>
+          <p class="waitlist-lead">${brand} is in development for Android first, with iOS to follow. Leave an email and we'll send a short note when there's a build to try. Nothing else.</p>
           <form id="waitlist-form" class="waitlist-form" action="/api/waitlist" method="POST">
             <div class="field-group">
               <label for="waitlist-email">Email address</label>
@@ -410,7 +414,7 @@ export function renderLandingPage(opts: { joined?: boolean; error?: string; asse
 
   return renderDocument({
     title: `${config.brandName} — ${config.tagline}`,
-    description: 'A contacts app built on research into how friendships last. In development for Android.',
+    description: 'A contacts app built on research into how friendships last. Free for individuals; in development for Android, with iOS to follow.',
     canonicalPath: '/',
     assetVersion: opts.assetVersion,
     skipTarget: 'main-content',
@@ -433,12 +437,12 @@ export function renderPrivacyPage(opts: { assetVersion: string; config?: SiteCon
       <div class="container">
         <article class="prose-shell">
           <h1 id="main-content" tabindex="-1">Privacy</h1>
-          <p class="prose-updated">Draft privacy notes · Last updated December 26, 2026</p>
+          <p class="prose-updated">Draft privacy notes · Last updated December 27, 2026</p>
 
           <section>
             <h2>This website</h2>
             <p>This site sets no cookies, runs no analytics or ad trackers, and makes no third-party requests. Its fonts are served directly from this domain.</p>
-            <p>If you leave your email on the early-access waitlist, we store only your email address and the time you signed up in a Cloudflare D1 database so we can send a note when an Android build is ready. We don't sell or share that list.</p>
+            <p>If you leave your email on the early-access waitlist, we store only your email address and the time you signed up in a Cloudflare D1 database so we can send a note when a build is ready to try. We don't sell or share that list.</p>
             <p>${removalNote}</p>
           </section>
 
@@ -491,7 +495,7 @@ export function renderNotFoundPage(opts: { assetVersion: string; config?: SiteCo
       <div class="container">
         ${renderMarkSvg(42)}
         <h1 id="main-content" tabindex="-1">Page not found</h1>
-        <p>That address isn't part of ${brand}. Head back to the main page to read the research or join the Android waitlist.</p>
+        <p>That address isn't part of ${brand}. Head back to the main page to read the research or join the early-access waitlist.</p>
         <a href="/" class="btn btn-primary">Back to ${brand}</a>
       </div>
     </div>

@@ -5,7 +5,10 @@ is an Android app that replaces the phone's contacts app. "Kinship" and `app.kin
 (`docs/open-questions.md` § Naming). The brand is in [`docs/brand.md`](docs/brand.md) and the landing page copy in
 [`docs/landing-page.md`](docs/landing-page.md).
 The product spec is [`docs/prd.md`](docs/prd.md); what it leaves open is
-[`docs/open-questions.md`](docs/open-questions.md).
+[`docs/open-questions.md`](docs/open-questions.md). Differentiation and go-to-market strategy are in
+[`docs/strategy.md`](docs/strategy.md), with the Atmosphere Groups, iOS, and web sketch in
+[`docs/decisions/0015-atmosphere-groups-and-web.md`](docs/decisions/0015-atmosphere-groups-and-web.md), and the
+v1 engineering design spec in [`docs/groups-v1.md`](docs/groups-v1.md).
 
 | Path | Component (PRD) | State |
 |---|---|---|
@@ -13,9 +16,9 @@ The product spec is [`docs/prd.md`](docs/prd.md); what it leaves open is
 | `packages/dunbar` | 4. Dunbar Daemon | Built: rings and caps, garden walk, and replaceable scoring algorithms, interaction types and suggestions |
 | `packages/core` | shared | Grant Ledger (reference-counted revocation), invite schemas, sealed vCards, space refs, the NSID map |
 | `packages/garden` | shared | Zero-dependency botanical drawing primitives (`drawPlant`, `drawFlower`, `drawBird`), flower catalog, five-petal mark, and day/night palettes shared by mobile and site |
-| `apps/broker` | 3. Edge Broker | Hono Worker on D1: capped invites, approval queue, revocation, allowlist listing, the space access check, change notices, the one-time sealed-vCard page, atproto service-auth sign-in |
-| (part of the broker) | Live updates | Notices are received and listed; sending the push isn't built: `docs/decisions/0002-space-sync.md` |
-| `apps/mobile` | 2. Mobile client | Android contacts app: browse, add and edit the phone's contacts and merge duplicates, with rings, private labels for what you share, a garden that shows both, a talk log, suggestions and an encrypted backup file. Optional Bluesky sign-in to link contacts to accounts. Messages open in the app you choose for each person. Decisions 0004 to 0014 |
+| `apps/broker` | 3. Edge Broker | Hono Worker on D1: XRPC API (`/xrpc/app.kinship.broker.*`) for capped invites, approval queue, revocation, allowlist listing, space watches, and push device registration; PDS callbacks (`/xrpc/com.atproto.*`); plain HTTP one-time sealed-vCard page; atproto service-auth sign-in |
+| (part of the broker) | Live updates | Notices are received and listed; pluggable `PushProvider` + `ExpoPushProvider` (`apps/broker/src/push/`) sends background/alert pushes and prunes invalid tokens; mobile `expo-notifications` hook awaits EAS/FCM config: `docs/decisions/0002-space-sync.md` |
+| `apps/mobile` | 2. Mobile client | Android contacts app: browse, add and edit the phone's contacts and merge duplicates, with rings, private labels for what you share, a garden that shows both, a talk log, suggestions and an encrypted backup file. Optional Bluesky sign-in to link contacts to accounts. Messages open in the app you choose for each person. 1-on-1 Spaces + XRPC broker client wired in `apps/mobile/src/spaces/` (`@atproto/lex-space`). Decisions 0004 to 0014 |
 | `apps/site` | | Landing page, draft `/privacy`, D1 early-access waitlist, and AT Protocol OAuth client metadata at `kinship.voxpop.audio` (`noindex` until naming is settled): decision 0007, [`apps/site/README.md`](apps/site/README.md) |
 
 ## Commands
@@ -38,11 +41,13 @@ Android app as one check named `ci`.
 
 ## Calling the broker
 
-Every authenticated `/api` and `/i` route takes an atproto **service-auth** token:
-`Authorization: Bearer <jwt>`. The client gets one from its own PDS with
-`com.atproto.server.getServiceAuth`, passing `aud` = the broker's DID and `lxm` = the method in
-`BROKER_METHOD` (`packages/core/src/nsid.ts`). Tokens are single-use, bound to one method, and live
-at most an hour. An OAuth client needs `rpc:<method>?aud=<broker DID>` in its scope.
+Every authenticated client route is an XRPC endpoint under `/xrpc/app.kinship.broker.*` (`BROKER_METHOD` in
+`packages/core/src/nsid.ts`). Successful calls return flat JSON; errors return `{ error, message }`. Clients can call
+them either in **1 hop** through the user's PDS with `atproto-proxy: <broker DID>#kinship_broker`, or **directly** with
+a single-use atproto service-auth JWT (`Authorization: Bearer <jwt>`) obtained via `com.atproto.server.getServiceAuth`
+(for keeping invite bearer tokens out of PDS proxy logs). An OAuth client needs
+`rpc:<method>?aud=<broker DID>#kinship_broker` in its scope.
 
-The `/xrpc/com.atproto.*` routes are for PDSs, not clients. They follow the protocol's own request and
-error shapes instead of the `{ success, data }` envelope.
+The `/xrpc/com.atproto.*` routes are for PDSs, not clients, and follow the protocol's own request and error shapes.
+Public/browser routes (`GET /health`, `GET /.well-known/did.json`, `GET /i/:token`, `POST /i/:token/vcf`) remain plain
+HTTP (`{ success, data }` / `{ success: false, error: { message, code? } }`).

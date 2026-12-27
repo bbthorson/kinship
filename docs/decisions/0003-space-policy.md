@@ -30,7 +30,7 @@ to these spaces and the PDS never asks about the issuer.
 Revoking also stops that person redeeming any earlier auto link that includes a revoked space. A link made
 afterwards works, since the issuer chose to share again, and a manual link still asks the issuer.
 
-- **Listing access** uses `GET /api/v1/allowlist` (`app.kinship.broker.listAllowlist`), scoped to the
+- **Listing access** uses `GET /xrpc/app.kinship.broker.listAllowlist`, scoped to the
   authenticated issuer. Optional `space` and `did` query parameters filter the list; results are
   ordered by `(spaceRef, did)` and cursor-paginated up to 100 entries per page (matching
   `com.atproto.memberspace.putMembers`).
@@ -57,5 +57,15 @@ can switch a space to `memberspace` and add its members, and existing links keep
 
 ## Still open
 
-- Listing the allowlist (`GET /api/v1/allowlist`) is built in the broker; the phone still needs the
+- Listing the allowlist (`GET /xrpc/app.kinship.broker.listAllowlist`) is built in the broker; the phone still needs the
   "who can see this" screen and the `memberspace` migration flow once it talks to Spaces.
+
+## Verified 2026-12-27 (`tools/spaces-bench`)
+
+Verified end-to-end against real local `@atproto/pds@0.7.3` instances and `apps/broker` (`MemoryStore`, local PLC):
+
+- `com.atproto.managedspace.checkAccess` called by `@atproto/pds` with authority service auth (`iss` = issuer DID,
+  `aud` = `<brokerDid>#kinship_broker`, `lxm = com.atproto.managedspace.checkAccess`) is accepted by `apps/broker`.
+- `POST /xrpc/app.kinship.broker.revoke` causes subsequent `authorizeSpaceSync` calls to fail with `SpaceNotFound` (`400`) and
+  immediately removes the denied active notify registration on the PDS.
+- Still to confirm: the same flow against a live Bluesky PDS user account on mainnet (with D1 backing the broker).

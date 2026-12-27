@@ -1,7 +1,8 @@
 import {
-  AckChangesSchema, ATPROTO_METHOD, BROKER_METHOD, CreateInviteSchema, CreateWatchesSchema, DeviceIdSchema, DidSchema,
-  encodeAllowlistCursor, type Invite, ListAllowlistQuerySchema, MAX_ALLOWLIST_LIMIT, MAX_CHANGES, parseSpaceRef,
-  RevokeSpacesSchema, ShareableSpaceRefSchema,
+  AckChangesSchema, ATPROTO_METHOD, BROKER_METHOD, CreateInviteSchema, CreateWatchesSchema, DecideRequestSchema,
+  DeviceIdSchema, DidSchema, encodeAllowlistCursor, type Invite, ListAllowlistQuerySchema, MAX_ALLOWLIST_LIMIT,
+  MAX_CHANGES, parseSpaceRef, RedeemInviteSchema, RegisterDeviceSchema, RevokeSpacesSchema, ShareableSpaceRefSchema,
+  UnregisterDeviceSchema,
 } from '@kinship/core';
 import { type Context, Hono } from 'hono';
 import { z } from 'zod';
@@ -15,12 +16,12 @@ import { hashToken, newToken } from './tokens';
  */
 export type CallerVerifier = (req: Request, lxm: string) => Promise<string | null>;
 
-/** Notifies the issuer (push with a 1-tap Revoke / Approve). Not built yet. */
+/** Notifies the issuer via pluggable PushProvider (generic zero-PII alert). */
 export type IssuerNotifier = (issuerDid: string, event: { kind: 'redeemed' | 'pending'; requesterDid: string; bundleId: string }) => Promise<void>;
 
 /**
- * Sends a silent push telling one device to pull one space. Not built yet: until
- * then a device finds its changes with `GET /api/v1/changes` when the app opens.
+ * Sends a background push telling one device to pull one space. Pushes can be
+ * dropped, so `GET /xrpc/app.kinship.broker.listChanges` remains the record.
  */
 export type ChangePusher = (target: { recipientDid: string; deviceId: string; spaceRef: string }) => Promise<void>;
 
@@ -43,12 +44,14 @@ const NotifySpaceUpdateSchema = z.object({ space: z.string(), token: z.string().
 
 type Vars = { Variables: { did: string } };
 
+/** Plain HTTP envelope for public/browser routes (`/health`, `/i/:token`, `/i/:token/vcf`). */
 const ok = <T>(c: Context, data: T, status: 200 | 201 | 202 = 200) => c.json({ success: true as const, data }, status);
 const fail = (c: Context, status: 400 | 401 | 403 | 404 | 409 | 410 | 501, message: string, code?: string) =>
   c.json({ success: false as const, error: { message, ...(code ? { code } : {}) } }, status);
 
-/** XRPC errors have their own shape: a PDS calls these routes, and it reads `error`, not our envelope. */
-const xrpcFail = (c: Context, status: 400 | 401 | 501, error: string, message: string) => c.json({ error, message }, status);
+/** XRPC error shape expected by ATProto PDS proxies and clients. */
+const xrpcFail = (c: Context, status: 400 | 401 | 403 | 404 | 409 | 410 | 501, error: string, message: string) =>
+  c.json({ error, message }, status);
 
 export function createApp(deps: AppDeps) {
   const now = deps.now ?? Date.now;
@@ -56,9 +59,9 @@ export function createApp(deps: AppDeps) {
   const pushChange = deps.pushChange ?? (async () => {});
   const app = new Hono<Vars>();
 
-  const requireDid = (lxm: string) => async (c: Context<Vars>, next: () => Promise<void>) => {
+  const requireXrpcDid = (lxm: string) => async (c: Context<Vars>, next: () => Promise<void>) => {
     const did = await deps.verifyCaller(c.req.raw, lxm);
-    if (!did || !DidSchema.safeParse(did).success) return fail(c, 401, 'authentication required', 'UNAUTHENTICATED');
+    if (!did || !DidSchema.safeParse(did).success) return xrpcFail(c, 401, 'AuthRequired', 'authentication required');
     c.set('did', did);
     await next();
   };
@@ -74,24 +77,6 @@ export function createApp(deps: AppDeps) {
       id: deps.brokerDid,
       service: [{ id: `#${BROKER_SERVICE_ID}`, type: 'KinshipBroker', serviceEndpoint: deps.publicBaseUrl }],
     });
-  });
-
-  // Issuer creates a capped invite. Returns the only copy of the bearer token.
-  app.post('/api/v1/invites', requireDid(BROKER_METHOD.createInvite), async (c) => {
-    const parsed = CreateInviteSchema.safeParse(await c.req.json().catch(() => null));
-    if (!parsed.success) return fail(c, 400, parsed.error.message, 'INVALID_INPUT');
-    const { ttlSeconds, sealedVcf, ...rest } = parsed.data;
-    if (rest.spaceRefs.some((r) => parseSpaceRef(r)?.authority !== c.get('did'))) {
-      return fail(c, 403, 'you can only share your own spaces', 'NOT_SPACE_AUTHORITY');
-    }
-    const token = newToken();
-    const tokenHash = await hashToken(token);
-    const createdAt = now();
-    const invite: Invite = { ...rest, issuerDid: c.get('did'), createdAt, expiresAt: createdAt + ttlSeconds * 1000, uses: 0 };
-    await deps.store.putInvite(tokenHash, invite);
-    if (sealedVcf) await deps.store.putSealedVcf(tokenHash, sealedVcf);
-    // The client appends `#k=<vcf key>` itself; the broker never sees the key.
-    return ok(c, { token, url: `${deps.publicBaseUrl}/i/${token}`, expiresAt: invite.expiresAt }, 201);
   });
 
   // Public, unauthenticated preview: who issued it and whether it's still live.
@@ -126,78 +111,110 @@ export function createApp(deps: AppDeps) {
     return ok(c, vcf);
   });
 
+  // Issuer creates a capped invite. Returns the only copy of the bearer token.
+  app.post(`/xrpc/${BROKER_METHOD.createInvite}`, requireXrpcDid(BROKER_METHOD.createInvite), async (c) => {
+    const parsed = CreateInviteSchema.safeParse(await c.req.json().catch(() => null));
+    if (!parsed.success) return xrpcFail(c, 400, 'InvalidRequest', parsed.error.message);
+    const { ttlSeconds, sealedVcf, ...rest } = parsed.data;
+    if (rest.spaceRefs.some((r) => parseSpaceRef(r)?.authority !== c.get('did'))) {
+      return xrpcFail(c, 403, 'NotSpaceAuthority', 'you can only share your own spaces');
+    }
+    const token = newToken();
+    const tokenHash = await hashToken(token);
+    const createdAt = now();
+    const invite: Invite = { ...rest, issuerDid: c.get('did'), createdAt, expiresAt: createdAt + ttlSeconds * 1000, uses: 0 };
+    await deps.store.putInvite(tokenHash, invite);
+    if (sealedVcf) await deps.store.putSealedVcf(tokenHash, sealedVcf);
+    // The client appends `#k=<vcf key>` itself; the broker never sees the key.
+    return c.json({ token, url: `${deps.publicBaseUrl}/i/${token}`, expiresAt: invite.expiresAt });
+  });
+
   // Recipient (signed in on Kinship) redeems.
-  app.post('/i/:token/redeem', requireDid(BROKER_METHOD.redeemInvite), async (c) => {
-    const tokenHash = await hashToken(c.req.param('token') ?? '');
+  app.post(`/xrpc/${BROKER_METHOD.redeemInvite}`, requireXrpcDid(BROKER_METHOD.redeemInvite), async (c) => {
+    const parsed = RedeemInviteSchema.safeParse(await c.req.json().catch(() => null));
+    if (!parsed.success) return xrpcFail(c, 400, 'InvalidRequest', parsed.error.message);
+    const tokenHash = await hashToken(parsed.data.token);
     const requesterDid = c.get('did');
     const peek = await deps.store.getInvite(tokenHash);
-    if (!peek) return fail(c, 404, 'invite not found', 'NOT_FOUND');
-    if (peek.issuerDid === requesterDid) return fail(c, 409, 'cannot redeem your own invite', 'SELF_REDEEM');
+    if (!peek) return xrpcFail(c, 404, 'InviteNotFound', 'invite not found');
+    if (peek.issuerDid === requesterDid) return xrpcFail(c, 409, 'SelfRedeem', 'cannot redeem your own invite');
     // A revoked recipient can't let themselves back in with a link from before the
     // revocation. They see the same answer as for a spent link. A newer link
     // works, and a manual one still goes to the issuer to decide.
     if (peek.approvalMode === 'auto' && (await deps.store.revokedSince(peek.issuerDid, peek.spaceRefs, requesterDid, peek.createdAt))) {
-      return fail(c, 410, 'invite expired or used up', 'INVITE_SPENT');
+      return xrpcFail(c, 410, 'InviteSpent', 'invite expired or used up');
     }
     const inv = await deps.store.consumeInvite(tokenHash, now());
-    if (!inv) return fail(c, 410, 'invite expired or used up', 'INVITE_SPENT');
+    if (!inv) return xrpcFail(c, 410, 'InviteSpent', 'invite expired or used up');
 
     if (inv.approvalMode === 'auto') {
       await deps.store.allow(inv.issuerDid, inv.spaceRefs, requesterDid, now());
-      await notify(inv.issuerDid, { kind: 'redeemed', requesterDid, bundleId: inv.bundleId });
-      return ok(c, { status: 'granted' as const, issuerDid: inv.issuerDid, spaceRefs: inv.spaceRefs });
+      try {
+        await notify(inv.issuerDid, { kind: 'redeemed', requesterDid, bundleId: inv.bundleId });
+      } catch (err) {
+        console.warn('issuer notify failed after auto redemption', err);
+      }
+      return c.json({ status: 'granted' as const, issuerDid: inv.issuerDid, spaceRefs: inv.spaceRefs });
     }
     const id = crypto.randomUUID();
     await deps.store.putPending({
       id, issuerDid: inv.issuerDid, requesterDid, bundleId: inv.bundleId, spaceRefs: inv.spaceRefs, createdAt: now(), status: 'pending',
     });
-    await notify(inv.issuerDid, { kind: 'pending', requesterDid, bundleId: inv.bundleId });
-    return ok(c, { status: 'pending' as const, requestId: id }, 202);
+    try {
+      await notify(inv.issuerDid, { kind: 'pending', requesterDid, bundleId: inv.bundleId });
+    } catch (err) {
+      console.warn('issuer notify failed after pending request', err);
+    }
+    return c.json({ status: 'pending' as const, requestId: id });
   });
 
-  app.get('/api/v1/requests', requireDid(BROKER_METHOD.listRequests), async (c) => ok(c, { items: await deps.store.listPending(c.get('did')), nextCursor: null }));
+  app.get(`/xrpc/${BROKER_METHOD.listRequests}`, requireXrpcDid(BROKER_METHOD.listRequests), async (c) =>
+    c.json({ items: await deps.store.listPending(c.get('did')), nextCursor: null }),
+  );
 
-  app.post('/api/v1/requests/:id/:decision{approve|deny}', requireDid(BROKER_METHOD.decideRequest), async (c) => {
-    const req = await deps.store.getPending(c.req.param('id') ?? '');
-    if (!req || req.issuerDid !== c.get('did')) return fail(c, 404, 'request not found', 'NOT_FOUND');
-    if (req.status !== 'pending') return fail(c, 409, `request already ${req.status}`, 'ALREADY_DECIDED');
-    const approve = c.req.param('decision') === 'approve';
+  app.post(`/xrpc/${BROKER_METHOD.decideRequest}`, requireXrpcDid(BROKER_METHOD.decideRequest), async (c) => {
+    const parsed = DecideRequestSchema.safeParse(await c.req.json().catch(() => null));
+    if (!parsed.success) return xrpcFail(c, 400, 'InvalidRequest', parsed.error.message);
+    const req = await deps.store.getPending(parsed.data.id);
+    if (!req || req.issuerDid !== c.get('did')) return xrpcFail(c, 404, 'RequestNotFound', 'request not found');
+    if (req.status !== 'pending') return xrpcFail(c, 409, 'AlreadyDecided', `request already ${req.status}`);
+    const approve = parsed.data.decision === 'approve';
     if (approve) await deps.store.allow(req.issuerDid, req.spaceRefs, req.requesterDid, now());
     await deps.store.setPendingStatus(req.id, approve ? 'approved' : 'denied');
-    return ok(c, { id: req.id, status: approve ? 'approved' : 'denied' });
+    return c.json({ id: req.id, status: approve ? 'approved' : 'denied' });
   });
 
   // Issuer revokes spaces from a recipient. The device computes which spaces
   // via the Grant Ledger (reference counting). The allowlist is what checkAccess
   // answers from, so this is the whole revocation: the recipient's current
   // credential runs out (10 minutes by default) and they can't get another.
-  app.post('/api/v1/revocations', requireDid(BROKER_METHOD.revoke), async (c) => {
+  app.post(`/xrpc/${BROKER_METHOD.revoke}`, requireXrpcDid(BROKER_METHOD.revoke), async (c) => {
     const body = RevokeSpacesSchema.safeParse(await c.req.json().catch(() => null));
-    if (!body.success) return fail(c, 400, body.error.message, 'INVALID_INPUT');
+    if (!body.success) return xrpcFail(c, 400, 'InvalidRequest', body.error.message);
     if (body.data.spaceRefs.some((r) => parseSpaceRef(r)?.authority !== c.get('did'))) {
-      return fail(c, 403, 'you can only revoke your own spaces', 'NOT_SPACE_AUTHORITY');
+      return xrpcFail(c, 403, 'NotSpaceAuthority', 'you can only revoke your own spaces');
     }
     await deps.store.disallow(c.get('did'), body.data.spaceRefs, body.data.did, now());
-    return ok(c, { revoked: body.data.spaceRefs });
+    return c.json({ revoked: body.data.spaceRefs });
   });
 
   // Who can currently read the caller's spaces, for a "who can see this" screen
   // and migrating a space to member spaces (decision 0003).
-  app.get('/api/v1/allowlist', requireDid(BROKER_METHOD.listAllowlist), async (c) => {
+  app.get(`/xrpc/${BROKER_METHOD.listAllowlist}`, requireXrpcDid(BROKER_METHOD.listAllowlist), async (c) => {
     const parsed = ListAllowlistQuerySchema.safeParse({
       space: c.req.query('space'),
       did: c.req.query('did'),
       limit: c.req.query('limit'),
       cursor: c.req.query('cursor'),
     });
-    if (!parsed.success) return fail(c, 400, parsed.error.message, 'INVALID_INPUT');
+    if (!parsed.success) return xrpcFail(c, 400, 'InvalidRequest', parsed.error.message);
     const issuerDid = c.get('did');
     const { space, did, cursor } = parsed.data;
     if (space && parseSpaceRef(space)?.authority !== issuerDid) {
-      return fail(c, 403, 'you can only inspect your own spaces', 'NOT_SPACE_AUTHORITY');
+      return xrpcFail(c, 403, 'NotSpaceAuthority', 'you can only inspect your own spaces');
     }
     if (cursor && parseSpaceRef(cursor.spaceRef)?.authority !== issuerDid) {
-      return fail(c, 400, 'cursor does not belong to this issuer', 'INVALID_INPUT');
+      return xrpcFail(c, 400, 'InvalidRequest', 'cursor does not belong to this issuer');
     }
     const limit = parsed.data.limit ?? MAX_ALLOWLIST_LIMIT;
     const rows = await deps.store.listAllowlist(issuerDid, { spaceRef: space, did, after: cursor, limit: limit + 1 });
@@ -206,39 +223,60 @@ export function createApp(deps: AppDeps) {
     const last = items[items.length - 1];
     const nextCursor = hasMore && last ? encodeAllowlistCursor({ spaceRef: last.spaceRef, did: last.did }) : null;
     c.header('cache-control', 'no-store');
-    return ok(c, { items, nextCursor });
+    return c.json({ items, nextCursor });
   });
 
   // A recipient's device asks for a notify token per space (decision 0002). It
   // then calls authorizeSpaceSync on the issuer's PDS itself, passing `endpoint`
   // and the token, so no credential ever reaches the broker.
-  app.post('/api/v1/watches', requireDid(BROKER_METHOD.watchSpaces), async (c) => {
+  app.post(`/xrpc/${BROKER_METHOD.watchSpaces}`, requireXrpcDid(BROKER_METHOD.watchSpaces), async (c) => {
     const body = CreateWatchesSchema.safeParse(await c.req.json().catch(() => null));
-    if (!body.success) return fail(c, 400, body.error.message, 'INVALID_INPUT');
+    if (!body.success) return xrpcFail(c, 400, 'InvalidRequest', body.error.message);
     const recipientDid = c.get('did');
     const { deviceId, spaceRefs } = body.data;
     const allowed = await Promise.all(spaceRefs.map((r) => deps.store.isAllowed(parseSpaceRef(r)?.authority ?? '', r, recipientDid)));
-    if (allowed.includes(false)) return fail(c, 403, 'no access to one of these spaces', 'NOT_ALLOWED');
+    if (allowed.includes(false)) return xrpcFail(c, 403, 'NotAllowed', 'no access to one of these spaces');
     const items = spaceRefs.map((spaceRef) => ({ spaceRef, token: newToken() }));
     const watches = await Promise.all(items.map(async (i) => ({ tokenHash: await hashToken(i.token), spaceRef: i.spaceRef, recipientDid, deviceId })));
     await deps.store.putWatches(watches, now());
-    return ok(c, { endpoint: deps.publicBaseUrl, items }, 201);
+    return c.json({ endpoint: deps.publicBaseUrl, items });
   });
 
   // What changed while the app was closed: one call here, not one per space.
   // Pushes can be dropped, so this list is the record and a push is only a hint.
-  app.get('/api/v1/changes', requireDid(BROKER_METHOD.listChanges), async (c) => {
+  app.get(`/xrpc/${BROKER_METHOD.listChanges}`, requireXrpcDid(BROKER_METHOD.listChanges), async (c) => {
     const deviceId = DeviceIdSchema.safeParse(c.req.query('deviceId'));
-    if (!deviceId.success) return fail(c, 400, deviceId.error.message, 'INVALID_INPUT');
+    if (!deviceId.success) return xrpcFail(c, 400, 'InvalidRequest', deviceId.error.message);
     // No cursor: acking what you've pulled brings up the rest.
-    return ok(c, { items: await deps.store.listChanges(c.get('did'), deviceId.data, MAX_CHANGES) });
+    return c.json({ items: await deps.store.listChanges(c.get('did'), deviceId.data, MAX_CHANGES) });
   });
 
-  app.post('/api/v1/changes/ack', requireDid(BROKER_METHOD.ackChanges), async (c) => {
+  app.post(`/xrpc/${BROKER_METHOD.ackChanges}`, requireXrpcDid(BROKER_METHOD.ackChanges), async (c) => {
     const body = AckChangesSchema.safeParse(await c.req.json().catch(() => null));
-    if (!body.success) return fail(c, 400, body.error.message, 'INVALID_INPUT');
+    if (!body.success) return xrpcFail(c, 400, 'InvalidRequest', body.error.message);
     await deps.store.ackChanges(c.get('did'), body.data.deviceId, body.data.changes);
-    return ok(c, { acked: body.data.changes.length });
+    return c.json({ acked: body.data.changes.length });
+  });
+
+  // Registers or rotates a device's push token (Expo or raw FCM/APNs).
+  app.post(`/xrpc/${BROKER_METHOD.registerDevice}`, requireXrpcDid(BROKER_METHOD.registerDevice), async (c) => {
+    const body = RegisterDeviceSchema.safeParse(await c.req.json().catch(() => null));
+    if (!body.success) return xrpcFail(c, 400, 'InvalidRequest', body.error.message);
+    await deps.store.putDevice({
+      did: c.get('did'),
+      deviceId: body.data.deviceId,
+      platform: body.data.platform,
+      pushToken: body.data.pushToken,
+      updatedAt: now(),
+    });
+    return c.json({ registered: true });
+  });
+
+  app.post(`/xrpc/${BROKER_METHOD.unregisterDevice}`, requireXrpcDid(BROKER_METHOD.unregisterDevice), async (c) => {
+    const body = UnregisterDeviceSchema.safeParse(await c.req.json().catch(() => null));
+    if (!body.success) return xrpcFail(c, 400, 'InvalidRequest', body.error.message);
+    await deps.store.deleteDevice(c.get('did'), body.data.deviceId);
+    return c.json({ unregistered: true });
   });
 
   // Decision 0003: the broker is the managing app of every channel and context
@@ -276,7 +314,7 @@ export function createApp(deps: AppDeps) {
     try {
       await pushChange({ recipientDid: watch.recipientDid, deviceId: watch.deviceId, spaceRef: watch.spaceRef });
     } catch (err) {
-      console.warn('change push failed; the device will find it in /api/v1/changes', err);
+      console.warn('change push failed; the device will find it in listChanges', err);
     }
     return c.json({});
   });

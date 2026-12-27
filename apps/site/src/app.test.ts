@@ -59,7 +59,11 @@ describe('kinship-site', () => {
     expect(html).toContain('Long quiet');
     expect(html).toContain('28% sent it');
     expect(html).toContain('37% sent it');
+    expect(html).toContain('In development for Android, with iOS to follow');
     expect(html).toContain("A contacts app you're meant to put down");
+    expect(html).toContain("It's free for you.");
+    expect(html).toContain('Later, paid tools for clubs and groups will fund the work.');
+    expect(html).toContain("Hear when it's ready to try");
     expect(html).toContain("What the research doesn't settle");
     expect(html).toContain('Your contacts, closer.');
     expect(html).toContain('https://github.com/bbthorson/kinship');

@@ -1,4 +1,4 @@
-import { type VaultContact, VaultContactSchema, type VaultGround, VaultGroundSchema } from '@kinship/core';
+import { DeviceIdSchema, type VaultContact, VaultContactSchema, type VaultGround, VaultGroundSchema } from '@kinship/core';
 import { type DunbarEvent, DunbarEventSchema, type StoredEvent, StoredEventSchema } from '@kinship/dunbar';
 import { z } from 'zod';
 import { type ReachedOut, ReachedOutSchema } from '../follow-up/follow-up';
@@ -57,7 +57,7 @@ const MIGRATIONS = [
   `CREATE TABLE ground (id TEXT PRIMARY KEY, updated_at INTEGER NOT NULL, json TEXT);`,
 ];
 
-type Setting = 'last_backup_at' | 'recovery_code' | 'dismissed_accounts' | 'welcomed' | 'merges' | 'not_same' | 'hidden_accounts' | 'reached_out' | 'prefs' | 'seen_accounts';
+type Setting = 'last_backup_at' | 'recovery_code' | 'dismissed_accounts' | 'welcomed' | 'merges' | 'not_same' | 'hidden_accounts' | 'reached_out' | 'prefs' | 'seen_accounts' | 'device_id';
 
 /**
  * A merge made here, kept so it can be taken back. The ids are Android's, so
@@ -238,4 +238,12 @@ export class JournalStore {
   recoveryCode = (): Promise<string | undefined> => this.setting('recovery_code');
 
   setRecoveryCode = (code: string): Promise<void> => this.setSetting('recovery_code', code);
+
+  /** Random install id used with the broker for per-device watches and push tokens. */
+  async deviceId(): Promise<string | undefined> {
+    const raw = await this.setting('device_id');
+    return DeviceIdSchema.optional().catch(undefined).parse(raw);
+  }
+
+  setDeviceId = async (id: string): Promise<void> => this.setSetting('device_id', DeviceIdSchema.parse(id));
 }

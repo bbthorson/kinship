@@ -346,4 +346,19 @@ describe('merging two contacts', () => {
     expect([await store.merges(), await store.notSame()]).toEqual([[merge], ['7|8']]);
     expect(Object.keys(toBackupContent(await store.load())).sort()).toEqual(['events', 'grounds', 'people']);
   });
+
+  it('stores install device_id validated as UUID and keeps it out of backups', async () => {
+    const db = new DatabaseSync(':memory:');
+    const store = await JournalStore.open({
+      exec: async (sql) => db.exec(sql),
+      run: async (sql, params) => void db.prepare(sql).run(...params),
+      all: async (sql) => db.prepare(sql).all(),
+    });
+    expect(await store.deviceId()).toBeUndefined();
+    const id = '6f1c3a52-6b1e-4a53-9a0e-0d5c5a2f7b11';
+    await store.setDeviceId(id);
+    expect(await store.deviceId()).toBe(id);
+    await expect(store.setDeviceId('not-a-uuid')).rejects.toThrow();
+    expect(Object.keys(toBackupContent(await store.load())).sort()).toEqual(['events', 'grounds', 'people']);
+  });
 });
