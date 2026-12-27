@@ -1,4 +1,4 @@
-import type { AllowlistCursor, AllowlistEntry, Invite, SealedVcf, SpaceChange } from '@kinship/core';
+import type { AllowlistCursor, AllowlistEntry, Invite, PushDevice, SealedVcf, SpaceChange } from '@kinship/core';
 
 export interface PendingRequest {
   id: string;
@@ -60,6 +60,13 @@ export interface BrokerStore {
   listChanges(recipientDid: string, deviceId: string, limit: number): Promise<SpaceChange[]>;
   /** Clears each change unless the space has changed again since. */
   ackChanges(recipientDid: string, deviceId: string, changes: SpaceChange[]): Promise<void>;
+  /** Upserts a device push token, removing any other row holding the same token. */
+  putDevice(device: PushDevice): Promise<void>;
+  deleteDevice(did: string, deviceId: string): Promise<void>;
+  deleteDevicesByToken(pushTokens: readonly string[]): Promise<void>;
+  getDevice(did: string, deviceId: string): Promise<PushDevice | null>;
+  /** Devices for `did`, ordered by `deviceId ASC`. */
+  listDevices(did: string): Promise<PushDevice[]>;
 }
 
 export class MemoryStore implements BrokerStore {
@@ -69,7 +76,9 @@ export class MemoryStore implements BrokerStore {
   private pending = new Map<string, PendingRequest>();
   private vcfs = new Map<string, SealedVcf>();
   private watches: (Watch & { changedAt: number | null })[] = [];
+  private devices = new Map<string, PushDevice>();
   private key = (i: string, s: string, d: string) => `${i}\u0000${s}\u0000${d}`;
+  private deviceKey = (did: string, deviceId: string) => `${did}\u0000${deviceId}`;
 
   async putInvite(h: string, inv: Invite) { this.invites.set(h, { ...inv }); }
   async getInvite(h: string) { return this.invites.get(h) ?? null; }
@@ -153,5 +162,33 @@ export class MemoryStore implements BrokerStore {
       const w = this.watches.find((o) => o.recipientDid === d && o.deviceId === deviceId && o.spaceRef === c.spaceRef);
       if (w?.changedAt != null && w.changedAt <= c.changedAt) w.changedAt = null;
     }
+  }
+  async putDevice(device: PushDevice) {
+    for (const [k, existing] of this.devices) {
+      if (existing.pushToken === device.pushToken && !(existing.did === device.did && existing.deviceId === device.deviceId)) {
+        this.devices.delete(k);
+      }
+    }
+    this.devices.set(this.deviceKey(device.did, device.deviceId), { ...device });
+  }
+  async deleteDevice(did: string, deviceId: string) {
+    this.devices.delete(this.deviceKey(did, deviceId));
+  }
+  async deleteDevicesByToken(pushTokens: readonly string[]) {
+    if (pushTokens.length === 0) return;
+    const doomed = new Set(pushTokens);
+    for (const [k, existing] of this.devices) {
+      if (doomed.has(existing.pushToken)) this.devices.delete(k);
+    }
+  }
+  async getDevice(did: string, deviceId: string) {
+    const found = this.devices.get(this.deviceKey(did, deviceId));
+    return found ? { ...found } : null;
+  }
+  async listDevices(did: string) {
+    return [...this.devices.values()]
+      .filter((d) => d.did === did)
+      .sort((a, b) => codeUnitCmp(a.deviceId, b.deviceId))
+      .map((d) => ({ ...d }));
   }
 }

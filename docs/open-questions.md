@@ -13,6 +13,7 @@ Vox Pop's `specs/organizations.md` § 5 (checked 2026-11-14) and the [space sync
 | 3 | `.vcf` fallback vs. zero PII | A sealed vCard: the issuer's phone encrypts it, the key travels in the URL fragment, the broker serves the ciphertext once. Built (`packages/core/src/sealed-vcf.ts`, `POST /i/:token/vcf`) |
 | 4 | Is there a Jetstream for spaces? | Yes, but Kinship doesn't need it: phones register for change notices and the broker relays them. Decision 0002 |
 | 5 | Decay and impulse formulas | Replaceable algorithms, like Bluesky feeds. Built. Decision 0001 |
+| 6 | Push delivery architecture | Pluggable provider interface shaped like direct FCM/APNs (so self-hosters can swap providers), using Expo Push API for Kinship's own broker deployment (2026-12-27) |
 
 ## Deferred, by choice
 
@@ -20,11 +21,17 @@ Vox Pop's `specs/organizations.md` § 5 (checked 2026-11-14) and the [space sync
   contacts in `app.kinship.*` spaces. Not now. Keeping the Dunbar engine and the OS-contacts bridge
   free of any Spaces imports keeps this open: a "local-only" mode would use both without publishing.
 - **Remote scoring algorithms.** Decision 0001, last section.
-- **Atmospheric groups** (the `opensocial.group` proposal). Read in atproto.com's introduction on 2026-12-25, not in the
-  spec itself: a group is a DID with spaces under it, one of them holding the members and roles. Joining takes a record from
-  both sides, and an app adds its own space under the same DID. Grain uses an early revision. It could later be a source for a
-  label's people, or a place to share a card with a whole club. A label (decision 0010) stays private and never becomes a group
-  by itself. Look again with live sharing, and read the spec first.
+- **Atmospheric groups** (the `org.atgrp` spec at `atmospheregroups.org`, formerly `opensocial.group`).
+  Reviewed the `atmospheregroups.org` beta spec and `bluesky-social/group-host` on 2026-12-27: a group is its own DID
+  with `org.atgrp.meta/self` and `org.atgrp.members/self` spaces governed by `org.atgrp.policy`, plus modality spaces.
+  The Model B+ topology (personal Channel/Context spaces + pointer-only `app.kinship.space.directory` space), iOS
+  companion sync, scoped web join/admin app, and phased invite-only Quiet PDS are sketched in
+  [`decisions/0015-atmosphere-groups-and-web.md`](decisions/0015-atmosphere-groups-and-web.md) (strategy context in
+  [`strategy.md`](strategy.md)). Implementation waits on naming, live Spaces validation, and stable Spaces support in
+  `@atproto/pds` and `org.atgrp`. A private label (decision 0010) stays private and never becomes a group by itself.
+- **Group cohesion / health pulse metrics.** Deferred until core live sharing and group directory workflows are further
+  along. Constraints (privacy hard line, small-group de-anonymization, directory hygiene vs. cross-app activity) are
+  in [`strategy.md`](strategy.md) § 6 and [`decisions/0015-atmosphere-groups-and-web.md`](decisions/0015-atmosphere-groups-and-web.md).
 - **Whether the garden's numbers are right.** Rhythms, resting and growth are guesses. Decision 0010, last section.
 
 ## Open
@@ -62,16 +69,23 @@ Decisions 0002 and 0003 were revised on these facts. 0002 lists what to try on a
 
 ### Space count
 Mostly settled by decision 0002: a quiet space costs nothing, because registrations are left to lapse.
-Still to measure: the first subscribe, which is 4–6 `authorizeSpaceSync` calls for a two-bundle grant,
-against the 1.5 s QR-to-live target. No per-account limit on spaces is stated.
+Measured locally in `tools/spaces-bench` (2026-12-27, `@atproto/pds@0.7.3` + `apps/broker` `MemoryStore`):
+- **2-bundle (5-space) first subscribe:** `372.5 ms` sequential, `309.1 ms` concurrent (`C = 5`) locally — well under the 1.5 s target (projects to ~500–650 ms on LTE at `C = 5`).
+- **Model B+ `M × K` (`K = 3`) cold join across 2 PDSes:** at `C = 10`, `M = 25` (75 spaces) `4.3 s` (`1.8 s` WAN 60 ms / `2.7 s` LTE 100 ms); `M = 50` (150 spaces) `8.6 s` (`3.3 s` / `5.1 s`); `M = 100` (300 spaces) `16.5 s` (`6.6 s` / `10.2 s`, or `2.6 s` / `4.1 s` at `C = 25`); `M = 250` (750 spaces) `41.5 s` (`16.5 s` / `25.5 s`). First 10 contacts finished in ~1.7 s locally across all `M` at `C = 10`; single-space CPU cost (`C = 1`) was `58.7 ms` p50 / `66.1 ms` p95 (broker `checkAccess` `2.2–2.7 ms` p50).
+- **Per-space notify registrations:** no hard-coded cap in `@atproto/pds@0.7.3`; `N = 500` watches succeeded with `576.3 ms` active fan-out and `612.3 ms` lapsed `registrationExpired` fan-out.
+- **Note for mainnet:** live `morel.us-east.host.bsky.network` advertises `x-ratelimit-limit: 1200, 1200;w=60`. Groups with `M ≤ 100` pass comfortably under Model B+ with lazy/concurrent sync; larger single-PDS clubs (`M = 250+`) should throttle background sync or consider a group-level change relay / Model A ([`groups-v1.md`](groups-v1.md) § 6).
+
+### PDS CORS for browser-direct space reads
+Verified (2026-12-27):
+- Local `@atproto/pds@0.7.3` (`tools/spaces-bench`): `OPTIONS` returns `204` with `access-control-allow-origin: *` allowing `authorization, atproto-space-audience, signature, signature-input, accept-signature`, and `GET com.atproto.space.getRecord` returns `access-control-expose-headers: atproto-space-record, signature-input, signature` (MAC verified).
+- Live `morel.us-east.host.bsky.network`: `OPTIONS` returns `204` with `access-control-allow-origin: *` mirroring those 5 request headers. Browser-direct space reads in `apps/web` are viable without a PII-handling BFF proxy ([`groups-v1.md`](groups-v1.md) § 4, § 6).
 
 ### Broker caller auth
 Built (`apps/broker/src/auth/`): service-auth JWTs, ES256K and ES256, checked against the
 caller's `#atproto` key from PLC or host-level `did:web`, bound to a method by `lxm`, single use by
 `jti`. The broker serves its own `/.well-known/did.json`. Still open:
 - Its DID (`did:web:kinship.app` in `wrangler.jsonc`) follows the naming decision.
-- The reference PDS's `getServiceAuth` has no check that a lexicon defines the `lxm` (read
-  2026-12-25), so `app.kinship.broker.*` should work. Confirm on a live PDS.
+- Verified against local `@atproto/pds@0.7.3` (2026-12-27, `tools/spaces-bench`): `getServiceAuth` accepts custom `lxm = app.kinship.broker.*` with `aud = <brokerDid>`, and `apps/broker` accepts the resulting JWTs. Real PDS `atproto-proxy: <brokerDid>#kinship_broker` works for both `GET` (`listAllowlist`) and `POST` (`registerDevice`, `watchSpaces`, `ackChanges`, `unregisterDevice`), and `@atproto/lex-space@0.2.0` (`createSpace`, `putRecord`, `openSpace` with `notifyRegistrationProvider`, and MAC-verified `getRecord`) passes end-to-end. Adding `rpc:app.kinship.broker.*` and Spaces scopes to `apps/site/src/oauth-client-metadata.json` is intentionally deferred until the site and broker deploy together (decision 0007; listed in `apps/mobile/src/spaces/config.ts`). Still confirm with a live Bluesky user account on mainnet.
 - Only `Multikey` verification methods are read. Legacy `EcdsaSecp256k1VerificationKey2019`
   documents are refused, not half-supported.
 

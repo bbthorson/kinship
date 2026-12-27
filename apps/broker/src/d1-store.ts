@@ -1,6 +1,6 @@
 import {
   type AllowlistEntry, AllowlistEntrySchema, type Invite, InviteSchema, MAX_INVITE_TTL_S,
-  type SealedVcf, SealedVcfSchema, type SpaceChange, SpaceChangeSchema,
+  type PushDevice, PushDeviceSchema, type SealedVcf, SealedVcfSchema, type SpaceChange, SpaceChangeSchema,
 } from '@kinship/core';
 import { z } from 'zod';
 import type { AllowlistQuery, BrokerStore, PendingRequest, Watch } from './store';
@@ -30,6 +30,24 @@ const PendingRow = z.object({
 const WatchRow = z.object({ token_hash: z.string(), space_ref: z.string(), recipient_did: z.string(), device_id: z.string() });
 const ChangeRow = z.object({ space_ref: z.string(), changed_at: z.number() });
 const AllowlistRow = z.object({ space_ref: z.string(), allowed_did: z.string(), granted_at: z.number() });
+const DeviceRow = z.object({
+  did: z.string(),
+  device_id: z.string(),
+  platform: z.string(),
+  push_token: z.string(),
+  updated_at: z.number(),
+});
+
+function toDevice(row: unknown): PushDevice {
+  const r = DeviceRow.parse(row);
+  return PushDeviceSchema.parse({
+    did: r.did,
+    deviceId: r.device_id,
+    platform: r.platform,
+    pushToken: r.push_token,
+    updatedAt: r.updated_at,
+  });
+}
 
 const refs = (s: string) => z.array(z.string()).parse(JSON.parse(s));
 
@@ -263,5 +281,48 @@ export class D1Store implements BrokerStore {
           .bind(d, deviceId, c.spaceRef, c.changedAt),
       ),
     );
+  }
+
+  /** Atomically clears any other account/device holding the same token before upserting. */
+  async putDevice(device: PushDevice) {
+    await this.db.batch([
+      this.db
+        .prepare('DELETE FROM push_devices WHERE push_token = ? AND NOT (did = ? AND device_id = ?)')
+        .bind(device.pushToken, device.did, device.deviceId),
+      this.db
+        .prepare(
+          `INSERT INTO push_devices (did, device_id, platform, push_token, updated_at) VALUES (?, ?, ?, ?, ?)
+           ON CONFLICT (did, device_id) DO UPDATE SET platform = excluded.platform, push_token = excluded.push_token, updated_at = excluded.updated_at`,
+        )
+        .bind(device.did, device.deviceId, device.platform, device.pushToken, device.updatedAt),
+    ]);
+  }
+
+  async deleteDevice(did: string, deviceId: string) {
+    await this.db.prepare('DELETE FROM push_devices WHERE did = ? AND device_id = ?').bind(did, deviceId).run();
+  }
+
+  async deleteDevicesByToken(pushTokens: readonly string[]) {
+    if (pushTokens.length === 0) return;
+    await this.db
+      .prepare(`DELETE FROM push_devices WHERE push_token IN (${pushTokens.map(() => '?').join(', ')})`)
+      .bind(...pushTokens)
+      .run();
+  }
+
+  async getDevice(did: string, deviceId: string) {
+    const row = await this.db
+      .prepare('SELECT did, device_id, platform, push_token, updated_at FROM push_devices WHERE did = ? AND device_id = ?')
+      .bind(did, deviceId)
+      .first();
+    return row ? toDevice(row) : null;
+  }
+
+  async listDevices(did: string) {
+    const { results } = await this.db
+      .prepare('SELECT did, device_id, platform, push_token, updated_at FROM push_devices WHERE did = ? ORDER BY device_id ASC')
+      .bind(did)
+      .all();
+    return results.map(toDevice);
   }
 }

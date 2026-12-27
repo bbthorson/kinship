@@ -2,7 +2,7 @@ import { DidSchema, type LinkedAccount, LinkedAccountSchema } from '@kinship/cor
 import * as SecureStore from 'expo-secure-store';
 import { createContext, type ReactNode, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import { lookUp } from './api';
-import { hasEnded, restore, signIn, signOut } from './oauth';
+import { type AccountSessionAgent, hasEnded, restore, restoreAgent, signIn, signOut } from './oauth';
 import type { Asker } from './sources';
 
 const ME = 'account';
@@ -16,6 +16,8 @@ interface AccountValue {
   signOut: () => Promise<void>;
   /** Runs something as the signed-in account. Signs out if the sign-in has ended. */
   as: <T>(work: (me: Asker) => Promise<T>) => Promise<T>;
+  /** Runs Spaces or broker XRPC work as the signed-in AccountAgent. */
+  asAgent: <T>(work: (agent: AccountSessionAgent) => Promise<T>) => Promise<T>;
 }
 
 const AccountContext = createContext<AccountValue | null>(null);
@@ -67,6 +69,15 @@ export function AccountProvider({ children }: { children: ReactNode }) {
         if (account.status !== 'signed-in') throw new Error('not signed in');
         try {
           return await work(await restore(account.did));
+        } catch (err) {
+          if (hasEnded(err)) await forget();
+          throw err;
+        }
+      },
+      asAgent: async (work) => {
+        if (account.status !== 'signed-in') throw new Error('not signed in');
+        try {
+          return await work(await restoreAgent(account.did));
         } catch (err) {
           if (hasEnded(err)) await forget();
           throw err;

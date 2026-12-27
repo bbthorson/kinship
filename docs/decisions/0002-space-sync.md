@@ -37,14 +37,15 @@ recipient's phone ──6. authorizeSpaceSync again, pull S──▶ issuer's PD
   a timer. Any notice, "expired" included, means "check this space", and step 6 registers again.
   The number of spaces therefore costs nothing while they're quiet.
 - **A push is a hint; the broker's list is the record.** The broker stores the change before it
-  answers the PDS. On open, the app calls `GET /api/v1/changes`, pulls those spaces, then acks them.
+  answers the PDS. On open, the app calls `GET /xrpc/app.kinship.broker.listChanges`, pulls those spaces, then acks them.
 - **Each device registers separately**, so one device's pull never hides a change from another.
 - **Revoked recipients drop out.** Revoking deletes their watches, and the broker answers the next
   notice with a 400, which makes the PDS unregister it.
 
 | Broker route | Caller |
 |---|---|
-| `POST /api/v1/watches`, `GET /api/v1/changes`, `POST /api/v1/changes/ack` | recipient's device, service auth |
+| `POST /xrpc/app.kinship.broker.watchSpaces`, `GET /xrpc/app.kinship.broker.listChanges`, `POST /xrpc/app.kinship.broker.ackChanges` | recipient's device, XRPC service auth or PDS `atproto-proxy` |
+| `POST /xrpc/app.kinship.broker.registerDevice`, `POST /xrpc/app.kinship.broker.unregisterDevice` | any user device, XRPC service auth or PDS `atproto-proxy` |
 | `/xrpc/com.atproto.space.confirmRegistration`, `/xrpc/com.atproto.space.notifySpaceUpdate` | issuer's PDS, notify token |
 
 ## Gaps
@@ -52,7 +53,10 @@ recipient's phone ──6. authorizeSpaceSync again, pull S──▶ issuer's PD
 - While a registration is active (the 10 minutes after a pull), delivery is best effort. A
   change missed then is not noticed until the one after it. The app should compare `spaceRev` when it
   next authorizes, and recheck every space occasionally (monthly, say).
-- Sending the push isn't built. Until it is, changes arrive when the app opens.
+- Broker push dispatch (`apps/broker/src/push/`: pluggable FCM/APNs-shaped `PushProvider`, `ExpoPushProvider`,
+  and `NoopPushProvider`, backed by `0007_push_devices.sql`) is built; wiring `expo-notifications` in `apps/mobile`
+  waits on EAS/FCM credentials (`PushTokenSource` in `apps/mobile/src/spaces/push.ts`). Until then, changes arrive
+  when the app opens.
 
 ## Before relying on this
 
@@ -62,3 +66,19 @@ recipient's phone ──6. authorizeSpaceSync again, pull S──▶ issuer's PD
 
 If 1 or 2 fails, the fallback is the first version: a server-side sync service, with the sessions and
 plaintext that involves.
+
+## Verified 2026-12-27 (`tools/spaces-bench`)
+
+Verified end-to-end against real local `@atproto/pds@0.7.3` instances and `apps/broker` (`MemoryStore`, local PLC):
+
+- Registration, `confirmRegistration`, live `repoWrite` relay (`notifySpaceUpdate` → `listChanges` →
+  MAC-verified `getRecord` → proxied `ackChanges`), and lapsed `registrationExpired` delivery all pass.
+- PDS `atproto-proxy: <brokerDid>#kinship_broker` works for both `GET` (`listAllowlist`) and `POST`
+  (`registerDevice`, `watchSpaces`, `ackChanges`, `unregisterDevice`), and `@atproto/lex-space@0.2.0`
+  (`Spaces`, `notifyRegistrationProvider`, MAC-verified `getRecord`) works end-to-end.
+- Revocation nuance: `authorizeSpaceSync` returning `SpaceNotFound` drops an **active** registration immediately;
+  for a **lapsed** registration, broker `400` on `registrationExpired` triggers `abandonSyncerNotice` and drops it.
+  (An active registration returning `400` on a live `notifySpaceUpdate` is only logged by `@atproto/pds@0.7.3`.)
+- No hard-coded per-space registration limit exists in `@atproto/pds@0.7.3`: `N = 500` registrations succeeded
+  (`576.3 ms` active fan-out, `612.3 ms` lapsed `registrationExpired` fan-out; `SYNCER_NOTIFY_CONCURRENCY = 50`).
+- Still to confirm: registering from a phone against a live Bluesky PDS user account on mainnet.

@@ -10,7 +10,11 @@
     "typecheck": "tsc -p ."
   },
   "dependencies": {
+    "@atproto/lex-client": "^0.7.6",
+    "@atproto/lex-schema": "^0.4.3",
+    "@atproto/lex-space": "^0.2.0",
     "@atproto/oauth-client-expo": "^0.3.2",
+    "@atproto/syntax": "^0.8.0",
     "@expo-google-fonts/figtree": "^0.4.1",
     "@kinship/core": "*",
     "@kinship/dunbar": "*",

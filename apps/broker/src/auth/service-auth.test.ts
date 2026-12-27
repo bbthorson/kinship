@@ -152,9 +152,9 @@ describe('broker routes with service auth', () => {
     });
     const body = JSON.stringify({ bundleId: 'b', spaceRefs: [`at:space/${ALICE}/app.kinship.space.channel/3ks`], maxUses: 1, ttlSeconds: 3600, approvalMode: 'auto' });
     const post = async (lxm: string) =>
-      app.request('/api/v1/invites', { method: 'POST', headers: { authorization: await jwt(key, claims({ lxm })), 'content-type': 'application/json' }, body });
+      app.request(`/xrpc/${LXM}`, { method: 'POST', headers: { authorization: await jwt(key, claims({ lxm })), 'content-type': 'application/json' }, body });
     expect((await post('app.kinship.broker.revoke')).status).toBe(401);
-    expect((await post(LXM)).status).toBe(201);
+    expect((await post(LXM)).status).toBe(200);
   });
 
   it('serves its DID document', async () => {

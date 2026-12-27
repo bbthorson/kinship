@@ -29,10 +29,12 @@ export const ATPROTO_METHOD = {
 } as const;
 
 /**
- * Broker methods, used as the `lxm` claim of service-auth tokens: a token
- * minted for one method is refused by every other. The broker's routes are
- * REST, so these name the operation rather than an XRPC endpoint. An OAuth
- * client needs `rpc:<method>?aud=<broker did>` scope to mint each one.
+ * Broker XRPC methods (`/xrpc/<method>`), also used as the `lxm` claim of
+ * service-auth tokens: a token minted for one method is refused by every other.
+ * Callers can invoke these either via their PDS with
+ * `atproto-proxy: <brokerDid>#kinship_broker` (1 round trip) or directly with
+ * `com.atproto.server.getServiceAuth`. An OAuth client needs
+ * `rpc:<method>?aud=<broker did>#kinship_broker` scope for each one.
  */
 export const BROKER_METHOD = {
   createInvite: `${NS}.broker.createInvite`,
@@ -44,4 +46,6 @@ export const BROKER_METHOD = {
   watchSpaces: `${NS}.broker.watchSpaces`,
   listChanges: `${NS}.broker.listChanges`,
   ackChanges: `${NS}.broker.ackChanges`,
+  registerDevice: `${NS}.broker.registerDevice`,
+  unregisterDevice: `${NS}.broker.unregisterDevice`,
 } as const;
