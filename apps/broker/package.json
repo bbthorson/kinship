@@ -10,6 +10,7 @@
   },
   "dependencies": {
     "@atproto/crypto": "^0.5.9",
+    "@bbthorson/atproto-cf-auth": "^0.10.0",
     "@kinship/core": "*",
     "hono": "^4.13.16",
     "zod": "^4.0.0"
