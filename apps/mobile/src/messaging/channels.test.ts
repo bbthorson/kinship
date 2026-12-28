@@ -52,3 +52,35 @@ describe('germ', () => {
     expect(link('germ', { profile: profile('everyone', url) })).toBeUndefined();
   });
 });
+
+describe('voxpop', () => {
+  const account = { did: 'did:plc:nora', handle: 'nora.example' };
+
+  it('builds a private prompt link directly from the linked DID without a profile lookup', () => {
+    const url = link('voxpop', { account });
+    expect(url).toBe('https://inbox.voxpop.audio/prompts/new/private?to=did%3Aplc%3Anora');
+    expect(url && new URL(url).searchParams.get('to')).toBe('did:plc:nora');
+  });
+
+  it('round-trips a port-qualified did:web intact', () => {
+    const did = 'did:web:example.com%3A8443';
+    const url = link('voxpop', { account: { did, handle: 'example.com' } });
+    expect(url && new URL(url).searchParams.get('to')).toBe(did);
+  });
+
+  it('is unavailable without a linked DID', () => {
+    expect(link('voxpop', {})).toBeUndefined();
+    const number = '(414) 555-0142';
+    expect(link('voxpop', { number, international: international(number, 'en-US') })).toBeUndefined();
+    expect(link('voxpop', { account: { did: '', handle: 'nora.example' } })).toBeUndefined();
+  });
+
+  it('exposes the expected metadata and handle address', () => {
+    const channel = CHANNELS.find((c) => c.id === 'voxpop');
+    expect(channel?.label).toBe('Vox Pop');
+    expect(channel?.usesAccount).toBe(true);
+    expect(channel?.installedIf).toBeUndefined();
+    expect(channel?.address({ account })).toBe('@nora.example');
+    expect(channel?.address({})).toBeUndefined();
+  });
+});

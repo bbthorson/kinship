@@ -75,7 +75,7 @@ export function MessagingProvider({ children }: { children: ReactNode }) {
 
       const usual = choose ? undefined : CHANNELS.find((c) => c.id === person?.messageWith);
       if (usual && (await isInstalled(usual))) {
-        const url = usual.link(usual.usesAccount && to.account ? await withProfile(to, to.account) : to);
+        const url = usual.link(to) ?? (usual.usesAccount && to.account ? usual.link(await withProfile(to, to.account)) : undefined);
         if (url) return void start(contact, url);
       }
 
