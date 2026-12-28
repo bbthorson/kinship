@@ -81,4 +81,13 @@ Verified end-to-end against real local `@atproto/pds@0.7.3` instances and `apps/
   (An active registration returning `400` on a live `notifySpaceUpdate` is only logged by `@atproto/pds@0.7.3`.)
 - No hard-coded per-space registration limit exists in `@atproto/pds@0.7.3`: `N = 500` registrations succeeded
   (`576.3 ms` active fan-out, `612.3 ms` lapsed `registrationExpired` fan-out; `SYNCER_NOTIFY_CONCURRENCY = 50`).
-- Still to confirm: registering from a phone against a live Bluesky PDS user account on mainnet.
+
+## Verified live on Bluesky mainnet (2026-12-28)
+
+Verified end-to-end across two live Bluesky mainnet PDSes (`shiitake.us-east` ↔ `phellinus.us-west`) against `apps/broker` deployed temporarily on Cloudflare Workers + D1 (10 of 10 pass, since torn down):
+
+- `authorizeSpaceSync` fetched `/.well-known/did.json` (`200`), called `com.atproto.managedspace.checkAccess` (`200`), and called `com.atproto.space.confirmRegistration` (`200`).
+- Live `repoWrite` delivered `notifySpaceUpdate` (`#repoWrite`, `200`) in ~3.0 s → `listChanges` → MAC-verified v2 `getRecord` → `ackChanges`.
+- After the real ~600 s credential TTL lapsed, the v3 write delivered `notifySpaceUpdate` (`#registrationExpired`, `200`) in ~3.75 s → `listChanges` → re-authorized (`checkAccess` `200`) → MAC-verified v3 `getRecord` → `ackChanges`.
+- Revoking the recipient caused `checkAccess` (`200`) and live `HTTP 400 SpaceNotFound`; post-revoke cleanup `#repoWrite` and `#spaceDeleted` notices received `400` from the broker as designed.
+- Still to confirm on a real phone/mobile client: end-to-end push delivery once EAS/FCM credentials are wired.
