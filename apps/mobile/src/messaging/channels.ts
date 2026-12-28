@@ -39,13 +39,21 @@ export interface Channel {
 
 const digits = (to: Recipient) => to.international?.e164.slice(1);
 const shownNumber = (to: Recipient) => to.international?.display;
+const handle = (to: Recipient) => (to.account ? `@${to.account.handle}` : undefined);
 
 export const CHANNELS: readonly Channel[] = [
   { id: 'sms', label: 'Text message', link: (to) => (to.number ? smsUrl(to.number) : undefined), address: (to) => to.number },
   { id: 'signal', label: 'Signal', installedIf: 'sgnl://signal.me', link: (to) => (digits(to) ? `sgnl://signal.me/#p/+${digits(to)}` : undefined), address: shownNumber },
   { id: 'whatsapp', label: 'WhatsApp', installedIf: 'whatsapp://send', link: (to) => (digits(to) ? `whatsapp://send?phone=${digits(to)}` : undefined), address: shownNumber },
   { id: 'telegram', label: 'Telegram', installedIf: 'tg://resolve', link: (to) => (digits(to) ? `tg://resolve?phone=${digits(to)}` : undefined), address: shownNumber },
-  { id: 'germ', label: 'Germ', usesAccount: true, link: germLink, address: (to) => (to.account ? `@${to.account.handle}` : undefined) },
+  { id: 'germ', label: 'Germ', usesAccount: true, link: germLink, address: handle },
+  {
+    id: 'voxpop',
+    label: 'Vox Pop',
+    usesAccount: true,
+    link: (to) => (to.account?.did ? `https://inbox.voxpop.audio/prompts/new/private?to=${encodeURIComponent(to.account.did)}` : undefined),
+    address: handle,
+  },
 ];
 
 /** The same rules as Bluesky's own Germ button. */
