@@ -6,7 +6,7 @@ import { AllowlistPageSchema, BROKER_METHOD, type SpaceChange } from '@kinship/c
 import { describe, expect, it } from 'vitest';
 import { z } from 'zod';
 import { createApp } from './app';
-import { D1ReplayGuard } from './auth/d1-replay-guard';
+import { D1ReplayGuard } from '@bbthorson/atproto-cf-auth/service-auth';
 import { D1Store } from './d1-store';
 import { createPushDispatcher } from './push/dispatcher';
 import type { PushMessage, PushProvider } from './push/provider';
@@ -307,7 +307,7 @@ describe('D1Store and broker migrations', () => {
   it('enforces replay guard uniqueness and sweeps expired tokens', async () => {
     const db = openMigratedDb();
     let nowMs = 1_000_000;
-    const guard = new D1ReplayGuard(makeD1Adapter(db), () => nowMs);
+    const guard = new D1ReplayGuard(makeD1Adapter(db), { createTable: false, now: () => nowMs });
     expect(await guard.claim(`${ALICE} jti-1`, 1_100)).toBe(true);
     expect(await guard.claim(`${ALICE} jti-1`, 1_100)).toBe(false);
     nowMs = 1_200_000;

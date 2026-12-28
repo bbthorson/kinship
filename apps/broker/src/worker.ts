@@ -1,6 +1,5 @@
+import { D1ReplayGuard } from '@bbthorson/atproto-cf-auth/service-auth';
 import { createApp, BROKER_SERVICE_ID } from './app';
-import { D1ReplayGuard } from './auth/d1-replay-guard';
-import { createHttpDidResolver } from './auth/did-resolver';
 import { createServiceAuthVerifier } from './auth/service-auth';
 import { D1Store } from './d1-store';
 import { createPushDispatcher } from './push/dispatcher';
@@ -20,9 +19,6 @@ interface Env {
   DEV_AUTH?: string;
 }
 
-// Module scope, so the DID cache survives across requests within one isolate.
-const resolver = createHttpDidResolver();
-
 export default {
   async fetch(req: Request, env: Env, ctx: ExecutionContext) {
     const store = new D1Store(env.DB);
@@ -37,8 +33,7 @@ export default {
     const verify = createServiceAuthVerifier({
       audience: env.BROKER_DID,
       serviceId: BROKER_SERVICE_ID,
-      resolver,
-      replay: new D1ReplayGuard(env.DB),
+      replay: new D1ReplayGuard(env.DB, { createTable: false }),
     });
     const app = createApp({
       store,
@@ -56,6 +51,6 @@ export default {
   },
 
   async scheduled(_event: ScheduledController, env: Env) {
-    await Promise.all([new D1ReplayGuard(env.DB).sweep(), new D1Store(env.DB).sweepRevocations(Date.now())]);
+    await Promise.all([new D1ReplayGuard(env.DB, { createTable: false }).sweep(), new D1Store(env.DB).sweepRevocations(Date.now())]);
   },
 } satisfies ExportedHandler<Env>;
