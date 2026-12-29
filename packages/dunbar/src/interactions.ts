@@ -47,4 +47,6 @@ export const builtInInteractions = new InteractionTypes([
   { id: 'atproto_reply', label: 'Replied on Bluesky', weight: 8 },
   /** Also covers reposts. */
   { id: 'atproto_like', label: 'Liked a post', weight: 2, light: true },
+  /** Content-free activity notice from an opted-in external ATProto Space. */
+  { id: 'space_activity', label: 'Shared space activity', weight: 15 },
 ]);

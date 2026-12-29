@@ -29,8 +29,32 @@ export function parseSpaceRef(value: string): SpaceRef | null {
 
 export const formatSpaceRef = (ref: SpaceRef): string => `at:space/${ref.authority}/${ref.type}/${ref.skey}`;
 
+export function isShareableSpaceRef(value: string): boolean {
+  return SHAREABLE_SPACE_TYPES.has(parseSpaceRef(value)?.type ?? '');
+}
+
+export function isExternalSpaceRef(value: string): boolean {
+  const parsed = parseSpaceRef(value);
+  return parsed !== null && parsed.type !== NSID.spaceVault && !SHAREABLE_SPACE_TYPES.has(parsed.type);
+}
+
 /** A ref to a channel or context space. Refuses the vault and every other app's spaces. */
 export const ShareableSpaceRefSchema = z
   .string()
   .max(1024)
-  .refine((v) => SHAREABLE_SPACE_TYPES.has(parseSpaceRef(v)?.type ?? ''), 'not a channel or context space ref');
+  .refine(isShareableSpaceRef, 'not a channel or context space ref');
+
+/** Any valid non-vault space ref (Kinship card spaces and opted-in external app spaces). */
+export const WatchableSpaceRefSchema = z
+  .string()
+  .max(1024)
+  .refine((v) => {
+    const parsed = parseSpaceRef(v);
+    return parsed !== null && parsed.type !== NSID.spaceVault;
+  }, 'not a watchable space ref');
+
+/** Any valid non-vault space ref belonging to an external (non-Kinship card) space type. */
+export const ExternalSpaceRefSchema = z
+  .string()
+  .max(1024)
+  .refine(isExternalSpaceRef, 'not an external space ref');

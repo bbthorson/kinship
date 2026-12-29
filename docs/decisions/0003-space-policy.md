@@ -1,6 +1,6 @@
 # 0003: Channel and context spaces are managed spaces, and the broker decides access
 
-Status: proposed (2026-11-19, revised 2026-12-25). Built in the broker, not yet tried against a live PDS.
+Status: accepted (2026-11-19, revised 2026-12-25, verified live on Bluesky mainnet 2026-12-28 via `0002-space-sync.md`). Built in the broker, including composable `pair` and `ring` policies for sibling apps without exposing PII.
 
 | Space | Policy |
 |---|---|
@@ -68,4 +68,5 @@ Verified end-to-end against real local `@atproto/pds@0.7.3` instances and `apps/
   `aud` = `<brokerDid>#kinship_broker`, `lxm = com.atproto.managedspace.checkAccess`) is accepted by `apps/broker`.
 - `POST /xrpc/app.kinship.broker.revoke` causes subsequent `authorizeSpaceSync` calls to fail with `SpaceNotFound` (`400`) and
   immediately removes the denied active notify registration on the PDS.
-- Still to confirm: the same flow against a live Bluesky PDS user account on mainnet (with D1 backing the broker).
+- Verified live on Bluesky mainnet (2026-12-28) against `apps/broker` deployed temporarily on Cloudflare Workers + D1 (`shiitake.us-east` ↔ `phellinus.us-west`, see `0002-space-sync.md` for full details): `checkAccess` (`200`), revocation → `400 SpaceNotFound`, and post-revoke notice cleanup all passed.
+- Sibling apps can also register composable `pair` (`peerDid`) or `ring` (`support` / `sympathy` / `affinity` / `clan`) policies via `putSpacePolicy` / `deleteSpacePolicy` / `listSpacePolicies` and `syncRingMembers`, evaluated by `com.atproto.managedspace.checkAccess` without exposing contact names, notes, or PII.

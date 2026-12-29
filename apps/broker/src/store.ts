@@ -1,4 +1,16 @@
-import type { AllowlistCursor, AllowlistEntry, Invite, PushDevice, SealedVcf, SpaceChange } from '@kinship/core';
+import {
+  type AccessRing,
+  type AllowlistCursor,
+  type AllowlistEntry,
+  evaluateSpacePolicy,
+  type Invite,
+  type PushDevice,
+  type RingMember,
+  type SealedVcf,
+  type SpaceChange,
+  type SpacePolicy,
+  type StoredSpacePolicy,
+} from '@kinship/core';
 
 export interface PendingRequest {
   id: string;
@@ -54,6 +66,9 @@ export interface BrokerStore {
   /** Replaces the device's token for each space, keeping any pending change. */
   putWatches(watches: Watch[], now: number): Promise<void>;
   hasWatch(tokenHash: string, spaceRef: string): Promise<boolean>;
+  countWatches(recipientDid: string, deviceId: string): Promise<number>;
+  listWatchedSpaceRefs(recipientDid: string, deviceId: string): Promise<string[]>;
+  deleteWatches(recipientDid: string, deviceId: string, spaceRefs: readonly string[]): Promise<void>;
   /** Marks the space changed for the device holding this token. Null if there is no such watch. */
   markChanged(tokenHash: string, spaceRef: string, now: number): Promise<Watch | null>;
   /** Pending changes, oldest first. */
@@ -67,6 +82,16 @@ export interface BrokerStore {
   getDevice(did: string, deviceId: string): Promise<PushDevice | null>;
   /** Devices for `did`, ordered by `deviceId ASC`. */
   listDevices(did: string): Promise<PushDevice[]>;
+  /** Upserts a composable `pair` or `ring` policy for an authority's space. */
+  putSpacePolicy(ownerDid: string, policy: SpacePolicy, now: number): Promise<StoredSpacePolicy>;
+  getSpacePolicy(ownerDid: string, spaceRef: string): Promise<StoredSpacePolicy | null>;
+  /** Deletes a policy and drops non-owner watches on that space. Returns true if a policy existed. */
+  deleteSpacePolicy(ownerDid: string, spaceRef: string): Promise<boolean>;
+  /** Policies for `ownerDid`, ordered by `spaceRef ASC`. */
+  listSpacePolicies(ownerDid: string): Promise<StoredSpacePolicy[]>;
+  /** Replaces `ownerDid`'s ring projection atomically and drops watches that lost ring access. */
+  syncRingMembers(ownerDid: string, members: readonly RingMember[], now: number): Promise<void>;
+  getRingMember(ownerDid: string, memberDid: string): Promise<AccessRing | null>;
 }
 
 export class MemoryStore implements BrokerStore {
@@ -77,8 +102,11 @@ export class MemoryStore implements BrokerStore {
   private vcfs = new Map<string, SealedVcf>();
   private watches: (Watch & { changedAt: number | null })[] = [];
   private devices = new Map<string, PushDevice>();
+  private policies = new Map<string, StoredSpacePolicy>();
+  private rings = new Map<string, Map<string, AccessRing>>();
   private key = (i: string, s: string, d: string) => `${i}\u0000${s}\u0000${d}`;
   private deviceKey = (did: string, deviceId: string) => `${did}\u0000${deviceId}`;
+  private policyKey = (ownerDid: string, spaceRef: string) => `${ownerDid}\u0000${spaceRef}`;
 
   async putInvite(h: string, inv: Invite) { this.invites.set(h, { ...inv }); }
   async getInvite(h: string) { return this.invites.get(h) ?? null; }
@@ -144,6 +172,16 @@ export class MemoryStore implements BrokerStore {
     }
   }
   async hasWatch(h: string, r: string) { return this.watches.some((w) => w.tokenHash === h && w.spaceRef === r); }
+  async countWatches(d: string, deviceId: string) {
+    return this.watches.filter((w) => w.recipientDid === d && w.deviceId === deviceId).length;
+  }
+  async listWatchedSpaceRefs(d: string, deviceId: string) {
+    return this.watches.filter((w) => w.recipientDid === d && w.deviceId === deviceId).map((w) => w.spaceRef);
+  }
+  async deleteWatches(d: string, deviceId: string, spaceRefs: readonly string[]) {
+    const doomed = new Set(spaceRefs);
+    this.watches = this.watches.filter((w) => !(w.recipientDid === d && w.deviceId === deviceId && doomed.has(w.spaceRef)));
+  }
   async markChanged(h: string, r: string, now: number) {
     const w = this.watches.find((o) => o.tokenHash === h && o.spaceRef === r);
     if (!w) return null;
@@ -190,5 +228,47 @@ export class MemoryStore implements BrokerStore {
       .filter((d) => d.did === did)
       .sort((a, b) => codeUnitCmp(a.deviceId, b.deviceId))
       .map((d) => ({ ...d }));
+  }
+  async putSpacePolicy(ownerDid: string, policy: SpacePolicy, now: number): Promise<StoredSpacePolicy> {
+    const stored: StoredSpacePolicy = { ...policy, ownerDid, updatedAt: now };
+    this.policies.set(this.policyKey(ownerDid, policy.spaceRef), stored);
+    return { ...stored };
+  }
+  async getSpacePolicy(ownerDid: string, spaceRef: string): Promise<StoredSpacePolicy | null> {
+    const found = this.policies.get(this.policyKey(ownerDid, spaceRef));
+    return found ? { ...found } : null;
+  }
+  async deleteSpacePolicy(ownerDid: string, spaceRef: string): Promise<boolean> {
+    const existed = this.policies.delete(this.policyKey(ownerDid, spaceRef));
+    if (existed) {
+      this.watches = this.watches.filter((w) => !(w.spaceRef === spaceRef && w.recipientDid !== ownerDid));
+    }
+    return existed;
+  }
+  async listSpacePolicies(ownerDid: string): Promise<StoredSpacePolicy[]> {
+    return [...this.policies.values()]
+      .filter((p) => p.ownerDid === ownerDid)
+      .sort((a, b) => codeUnitCmp(a.spaceRef, b.spaceRef))
+      .map((p) => ({ ...p }));
+  }
+  async syncRingMembers(ownerDid: string, members: readonly RingMember[], _now: number): Promise<void> {
+    const next = new Map<string, AccessRing>();
+    for (const m of members) next.set(m.did, m.ring);
+    this.rings.set(ownerDid, next);
+
+    const ringPolicies = new Map<string, StoredSpacePolicy>();
+    for (const p of this.policies.values()) {
+      if (p.ownerDid === ownerDid && p.kind === 'ring') ringPolicies.set(p.spaceRef, p);
+    }
+    if (ringPolicies.size === 0) return;
+    this.watches = this.watches.filter((w) => {
+      if (w.recipientDid === ownerDid) return true;
+      const policy = ringPolicies.get(w.spaceRef);
+      if (!policy) return true;
+      return evaluateSpacePolicy(policy, w.recipientDid, next.get(w.recipientDid)).read;
+    });
+  }
+  async getRingMember(ownerDid: string, memberDid: string): Promise<AccessRing | null> {
+    return this.rings.get(ownerDid)?.get(memberDid) ?? null;
   }
 }

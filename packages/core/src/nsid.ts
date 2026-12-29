@@ -44,8 +44,13 @@ export const BROKER_METHOD = {
   revoke: `${NS}.broker.revoke`,
   listAllowlist: `${NS}.broker.listAllowlist`,
   watchSpaces: `${NS}.broker.watchSpaces`,
+  unwatchSpaces: `${NS}.broker.unwatchSpaces`,
   listChanges: `${NS}.broker.listChanges`,
   ackChanges: `${NS}.broker.ackChanges`,
   registerDevice: `${NS}.broker.registerDevice`,
   unregisterDevice: `${NS}.broker.unregisterDevice`,
+  putSpacePolicy: `${NS}.broker.putSpacePolicy`,
+  deleteSpacePolicy: `${NS}.broker.deleteSpacePolicy`,
+  listSpacePolicies: `${NS}.broker.listSpacePolicies`,
+  syncRingMembers: `${NS}.broker.syncRingMembers`,
 } as const;

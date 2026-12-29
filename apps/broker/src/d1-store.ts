@@ -1,6 +1,23 @@
 import {
-  type AllowlistEntry, AllowlistEntrySchema, type Invite, InviteSchema, MAX_INVITE_TTL_S,
-  type PushDevice, PushDeviceSchema, type SealedVcf, SealedVcfSchema, type SpaceChange, SpaceChangeSchema,
+  ACCESS_RINGS,
+  type AccessRing,
+  AccessRingSchema,
+  type AllowlistEntry,
+  AllowlistEntrySchema,
+  type Invite,
+  InviteSchema,
+  MAX_INVITE_TTL_S,
+  type PushDevice,
+  PushDeviceSchema,
+  RING_RANK,
+  type RingMember,
+  type SealedVcf,
+  SealedVcfSchema,
+  type SpaceChange,
+  SpaceChangeSchema,
+  type SpacePolicy,
+  type StoredSpacePolicy,
+  StoredSpacePolicySchema,
 } from '@kinship/core';
 import { z } from 'zod';
 import type { AllowlistQuery, BrokerStore, PendingRequest, Watch } from './store';
@@ -30,6 +47,16 @@ const PendingRow = z.object({
 const WatchRow = z.object({ token_hash: z.string(), space_ref: z.string(), recipient_did: z.string(), device_id: z.string() });
 const ChangeRow = z.object({ space_ref: z.string(), changed_at: z.number() });
 const AllowlistRow = z.object({ space_ref: z.string(), allowed_did: z.string(), granted_at: z.number() });
+const PolicyRow = z.object({
+  owner_did: z.string(),
+  space_ref: z.string(),
+  kind: z.enum(['pair', 'ring']),
+  peer_did: z.string().nullable(),
+  max_ring: AccessRingSchema.nullable(),
+  allow_write: z.number(),
+  updated_at: z.number(),
+});
+const RingMemberRow = z.object({ ring: AccessRingSchema });
 const DeviceRow = z.object({
   did: z.string(),
   device_id: z.string(),
@@ -37,6 +64,28 @@ const DeviceRow = z.object({
   push_token: z.string(),
   updated_at: z.number(),
 });
+
+function toPolicy(row: unknown): StoredSpacePolicy {
+  const r = PolicyRow.parse(row);
+  if (r.kind === 'pair') {
+    return StoredSpacePolicySchema.parse({
+      kind: 'pair',
+      ownerDid: r.owner_did,
+      spaceRef: r.space_ref,
+      peerDid: r.peer_did,
+      allowWrite: r.allow_write === 1,
+      updatedAt: r.updated_at,
+    });
+  }
+  return StoredSpacePolicySchema.parse({
+    kind: 'ring',
+    ownerDid: r.owner_did,
+    spaceRef: r.space_ref,
+    maxRing: r.max_ring,
+    allowWrite: r.allow_write === 1,
+    updatedAt: r.updated_at,
+  });
+}
 
 function toDevice(row: unknown): PushDevice {
   const r = DeviceRow.parse(row);
@@ -250,6 +299,30 @@ export class D1Store implements BrokerStore {
     return (await this.db.prepare('SELECT 1 AS ok FROM space_watches WHERE token_hash = ? AND space_ref = ?').bind(h, r).first()) !== null;
   }
 
+  async countWatches(d: string, deviceId: string) {
+    const row = await this.db
+      .prepare('SELECT COUNT(*) AS count FROM space_watches WHERE recipient_did = ? AND device_id = ?')
+      .bind(d, deviceId)
+      .first();
+    return z.object({ count: z.number().int() }).parse(row).count;
+  }
+
+  async listWatchedSpaceRefs(d: string, deviceId: string) {
+    const { results } = await this.db
+      .prepare('SELECT space_ref FROM space_watches WHERE recipient_did = ? AND device_id = ?')
+      .bind(d, deviceId)
+      .all();
+    return results.map((row) => z.object({ space_ref: z.string() }).parse(row).space_ref);
+  }
+
+  async deleteWatches(d: string, deviceId: string, spaceRefs: readonly string[]) {
+    if (spaceRefs.length === 0) return;
+    await this.db
+      .prepare(`DELETE FROM space_watches WHERE recipient_did = ? AND device_id = ? AND space_ref IN (${spaceRefs.map(() => '?').join(', ')})`)
+      .bind(d, deviceId, ...spaceRefs)
+      .run();
+  }
+
   /** `changed_at` always advances, so an ack for an earlier change can't clear this one. */
   async markChanged(h: string, r: string, now: number): Promise<Watch | null> {
     const row = await this.db
@@ -324,5 +397,91 @@ export class D1Store implements BrokerStore {
       .bind(did)
       .all();
     return results.map(toDevice);
+  }
+
+  async putSpacePolicy(ownerDid: string, policy: SpacePolicy, now: number): Promise<StoredSpacePolicy> {
+    const peerDid = policy.kind === 'pair' ? policy.peerDid : null;
+    const maxRing = policy.kind === 'ring' ? policy.maxRing : null;
+    const allowWrite = policy.allowWrite ? 1 : 0;
+    await this.db
+      .prepare(
+        `INSERT INTO space_policies (owner_did, space_ref, kind, peer_did, max_ring, allow_write, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?)
+         ON CONFLICT (owner_did, space_ref) DO UPDATE SET
+           kind = excluded.kind,
+           peer_did = excluded.peer_did,
+           max_ring = excluded.max_ring,
+           allow_write = excluded.allow_write,
+           updated_at = excluded.updated_at`,
+      )
+      .bind(ownerDid, policy.spaceRef, policy.kind, peerDid, maxRing, allowWrite, now)
+      .run();
+    return { ...policy, ownerDid, updatedAt: now };
+  }
+
+  async getSpacePolicy(ownerDid: string, spaceRef: string): Promise<StoredSpacePolicy | null> {
+    const row = await this.db
+      .prepare('SELECT owner_did, space_ref, kind, peer_did, max_ring, allow_write, updated_at FROM space_policies WHERE owner_did = ? AND space_ref = ?')
+      .bind(ownerDid, spaceRef)
+      .first();
+    return row ? toPolicy(row) : null;
+  }
+
+  async deleteSpacePolicy(ownerDid: string, spaceRef: string): Promise<boolean> {
+    const [del] = await this.db.batch([
+      this.db.prepare('DELETE FROM space_policies WHERE owner_did = ? AND space_ref = ?').bind(ownerDid, spaceRef),
+      this.db.prepare('DELETE FROM space_watches WHERE space_ref = ? AND recipient_did != ?').bind(spaceRef, ownerDid),
+    ]);
+    return (del?.meta.changes ?? 0) > 0;
+  }
+
+  async listSpacePolicies(ownerDid: string): Promise<StoredSpacePolicy[]> {
+    const { results } = await this.db
+      .prepare('SELECT owner_did, space_ref, kind, peer_did, max_ring, allow_write, updated_at FROM space_policies WHERE owner_did = ? ORDER BY space_ref ASC')
+      .bind(ownerDid)
+      .all();
+    return results.map(toPolicy);
+  }
+
+  async syncRingMembers(ownerDid: string, members: readonly RingMember[], now: number): Promise<void> {
+    const { results: ringPolicyRows } = await this.db
+      .prepare("SELECT space_ref, max_ring FROM space_policies WHERE owner_did = ? AND kind = 'ring'")
+      .bind(ownerDid)
+      .all();
+
+    const stmts: D1PreparedStatement[] = [
+      this.db.prepare('DELETE FROM ring_members WHERE owner_did = ?').bind(ownerDid),
+      ...members.map((m) =>
+        this.db
+          .prepare('INSERT INTO ring_members (owner_did, member_did, ring, updated_at) VALUES (?, ?, ?, ?)')
+          .bind(ownerDid, m.did, m.ring, now),
+      ),
+    ];
+
+    for (const row of ringPolicyRows) {
+      const p = z.object({ space_ref: z.string(), max_ring: AccessRingSchema }).parse(row);
+      const allowedRings = ACCESS_RINGS.filter((r) => RING_RANK[r] <= RING_RANK[p.max_ring]);
+      stmts.push(
+        this.db
+          .prepare(
+            `DELETE FROM space_watches
+             WHERE space_ref = ? AND recipient_did != ?
+               AND recipient_did NOT IN (
+                 SELECT member_did FROM ring_members WHERE owner_did = ? AND ring IN (${allowedRings.map(() => '?').join(', ')})
+               )`,
+          )
+          .bind(p.space_ref, ownerDid, ownerDid, ...allowedRings),
+      );
+    }
+
+    await this.db.batch(stmts);
+  }
+
+  async getRingMember(ownerDid: string, memberDid: string): Promise<AccessRing | null> {
+    const row = await this.db
+      .prepare('SELECT ring FROM ring_members WHERE owner_did = ? AND member_did = ?')
+      .bind(ownerDid, memberDid)
+      .first();
+    return row ? RingMemberRow.parse(row).ring : null;
   }
 }

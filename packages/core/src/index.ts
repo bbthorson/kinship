@@ -10,4 +10,5 @@ export * from './vault-contact';
 export * from './vault-ground';
 export * from './backup';
 export * from './card';
+export * from './policy';
 export * from './push';
