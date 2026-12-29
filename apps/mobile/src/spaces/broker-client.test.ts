@@ -168,4 +168,22 @@ describe('KinshipBrokerClient', () => {
     });
     expect(NSID.spaceChannel).toBe('app.kinship.space.channel');
   });
+
+  it('calls unwatchSpaces, space policy CRUD, and syncRingMembers over proxy transport', async () => {
+    const { makeAgent } = makeBrokerHarness();
+    const alice = new KinshipBrokerClient({ transport: createProxyBrokerTransport(makeAgent(ALICE), BROKER_REF) });
+    const bob = new KinshipBrokerClient({ transport: createProxyBrokerTransport(makeAgent(BOB), BROKER_REF) });
+    const conv = `at:space/${ALICE}/dev.antiphony.space.conversation/pair1`;
+
+    const watched = await bob.watchSpaces({ deviceId: PHONE, spaceRefs: [conv] });
+    expect(watched.items[0]?.spaceRef).toBe(conv);
+    expect(await bob.unwatchSpaces({ deviceId: PHONE, spaceRefs: [conv] })).toEqual({ unwatched: [conv] });
+
+    const { policy } = await alice.putSpacePolicy({ kind: 'pair', spaceRef: conv, peerDid: BOB, allowWrite: true });
+    expect(policy.ownerDid).toBe(ALICE);
+    expect(policy.allowWrite).toBe(true);
+    expect((await alice.listSpacePolicies()).items).toHaveLength(1);
+    expect(await alice.syncRingMembers({ members: [{ did: BOB, ring: 'support' }] })).toEqual({ count: 1 });
+    expect(await alice.deleteSpacePolicy({ spaceRef: conv })).toEqual({ deleted: true });
+  });
 });

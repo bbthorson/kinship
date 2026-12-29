@@ -1,7 +1,6 @@
 # 0002: Phones register for changes; Kinship only relays the notice
 
-Status: proposed (2026-11-19, revised 2026-12-25). The broker's half is built. It has **not** been
-tried against a live PDS; "Before relying on this" lists what to check.
+Status: accepted (2026-11-19, revised 2026-12-25, verified live on Bluesky mainnet 2026-12-28 — 10/10 pass, see below). The broker's half is built and verified against live PDSes; EAS/FCM mobile push wiring remains pending (`PushTokenSource` in `apps/mobile/src/spaces/push.ts`).
 
 The first version had Kinship run a sync service and consume its Jetstream. That needed recipients'
 sessions on a server and passed contact records through it in plaintext. The published protocol

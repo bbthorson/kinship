@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { ShareableSpaceRefSchema } from './space-ref';
+import { WatchableSpaceRefSchema } from './space-ref';
 
 /**
  * Space watches (decision 0002). A recipient's device asks the broker for a
@@ -8,15 +8,23 @@ import { ShareableSpaceRefSchema } from './space-ref';
  */
 export const DeviceIdSchema = z.uuid();
 
+export const MAX_WATCHES_PER_DEVICE = 512;
+
 export const CreateWatchesSchema = z.object({
   /** Random, generated on install. Each device registers separately. */
   deviceId: DeviceIdSchema,
-  spaceRefs: z.array(ShareableSpaceRefSchema).min(1).max(32).transform((r) => [...new Set(r)]),
+  spaceRefs: z.array(WatchableSpaceRefSchema).min(1).max(32).transform((r) => [...new Set(r)]),
 });
+
+export const UnwatchSpacesSchema = z.object({
+  deviceId: DeviceIdSchema,
+  spaceRefs: z.array(WatchableSpaceRefSchema).min(1).max(32).transform((r) => [...new Set(r)]),
+});
+export type UnwatchSpaces = z.infer<typeof UnwatchSpacesSchema>;
 
 export const MAX_CHANGES = 100;
 
-export const SpaceChangeSchema = z.object({ spaceRef: ShareableSpaceRefSchema, changedAt: z.number().int() });
+export const SpaceChangeSchema = z.object({ spaceRef: WatchableSpaceRefSchema, changedAt: z.number().int() });
 export type SpaceChange = z.infer<typeof SpaceChangeSchema>;
 
 /** Sent once the device has pulled. A change newer than `changedAt` stays pending. */

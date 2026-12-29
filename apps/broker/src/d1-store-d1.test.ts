@@ -380,4 +380,74 @@ describe('D1Store and broker migrations', () => {
       expect(joined, plan.label).not.toContain('USE TEMP B-TREE');
     }
   });
+
+  it('persists external watches, unwatchSpaces, pair/ring policies, and prunes demoted watches in D1', async () => {
+    const { call, clock } = setupD1();
+    const conv = `at:space/${ALICE}/dev.antiphony.space.conversation/pair1`;
+    const circle = `at:space/${ALICE}/app.bardcast.space.circle/close`;
+    const check = '/xrpc/com.atproto.managedspace.checkAccess';
+
+    // Pair policy + watch + deleteSpacePolicy
+    expect(
+      (await call(xrpc(BROKER_METHOD.putSpacePolicy), ALICE, { kind: 'pair', spaceRef: conv, peerDid: BOB, allowWrite: true })).status,
+    ).toBe(200);
+    expect(
+      CheckAccessResponse.parse(await (await call(`${check}?${new URLSearchParams({ space: conv, repo: BOB })}`, ALICE)).json()),
+    ).toEqual({ read: true, write: true });
+    expect(
+      CheckAccessResponse.parse(await (await call(`${check}?${new URLSearchParams({ space: conv, repo: CAROL })}`, ALICE)).json()),
+    ).toEqual({ read: false, write: false });
+
+    const convWatch = WatchResponse.parse(
+      await (await call(xrpc(BROKER_METHOD.watchSpaces), BOB, { deviceId: PHONE, spaceRefs: [conv] })).json(),
+    ).items[0]!.token;
+    clock.t += 1000;
+    expect((await call(NOTIFY, null, { space: conv, token: convWatch, update })).status).toBe(200);
+    expect(
+      ChangesResponse.parse(await (await call(xrpc(BROKER_METHOD.listChanges, { deviceId: PHONE }), BOB)).json()).items,
+    ).toEqual([{ spaceRef: conv, changedAt: 1_001_000 }]);
+
+    expect((await call(xrpc(BROKER_METHOD.unwatchSpaces), BOB, { deviceId: PHONE, spaceRefs: [conv] })).status).toBe(200);
+    expect((await call(NOTIFY, null, { space: conv, token: convWatch, update })).status).toBe(400);
+
+    // Re-watch and deleteSpacePolicy — watch must be pruned atomically.
+    const convWatch2 = WatchResponse.parse(
+      await (await call(xrpc(BROKER_METHOD.watchSpaces), BOB, { deviceId: PHONE, spaceRefs: [conv] })).json(),
+    ).items[0]!.token;
+    expect((await call(xrpc(BROKER_METHOD.deleteSpacePolicy), ALICE, { spaceRef: conv })).status).toBe(200);
+    expect((await call(NOTIFY, null, { space: conv, token: convWatch2, update })).status).toBe(400);
+
+    // Ring policy + syncRingMembers + demotion pruning
+    expect(
+      (await call(xrpc(BROKER_METHOD.putSpacePolicy), ALICE, { kind: 'ring', spaceRef: circle, maxRing: 'sympathy', allowWrite: false })).status,
+    ).toBe(200);
+    expect(
+      (await call(xrpc(BROKER_METHOD.syncRingMembers), ALICE, {
+        members: [
+          { did: BOB, ring: 'support' },
+          { did: DAVE, ring: 'sympathy' },
+        ],
+      })).status,
+    ).toBe(200);
+    expect(
+      CheckAccessResponse.parse(await (await call(`${check}?${new URLSearchParams({ space: circle, repo: BOB })}`, ALICE)).json()),
+    ).toEqual({ read: true, write: false });
+
+    const bobWatch = WatchResponse.parse(
+      await (await call(xrpc(BROKER_METHOD.watchSpaces), BOB, { deviceId: PHONE, spaceRefs: [circle] })).json(),
+    ).items[0]!.token;
+    const daveWatch = WatchResponse.parse(
+      await (await call(xrpc(BROKER_METHOD.watchSpaces), DAVE, { deviceId: TABLET, spaceRefs: [circle] })).json(),
+    ).items[0]!.token;
+
+    // Demote DAVE out of sympathy (remove) and keep BOB in sympathy.
+    expect(
+      (await call(xrpc(BROKER_METHOD.syncRingMembers), ALICE, {
+        members: [{ did: BOB, ring: 'sympathy' }],
+      })).status,
+    ).toBe(200);
+
+    expect((await call(NOTIFY, null, { space: circle, token: bobWatch, update })).status).toBe(200);
+    expect((await call(NOTIFY, null, { space: circle, token: daveWatch, update })).status).toBe(400);
+  });
 });

@@ -1,8 +1,30 @@
 import {
-  AckChangesSchema, ATPROTO_METHOD, BROKER_METHOD, CreateInviteSchema, CreateWatchesSchema, DecideRequestSchema,
-  DeviceIdSchema, DidSchema, encodeAllowlistCursor, type Invite, ListAllowlistQuerySchema, MAX_ALLOWLIST_LIMIT,
-  MAX_CHANGES, parseSpaceRef, RedeemInviteSchema, RegisterDeviceSchema, RevokeSpacesSchema, ShareableSpaceRefSchema,
+  AckChangesSchema,
+  ATPROTO_METHOD,
+  BROKER_METHOD,
+  CreateInviteSchema,
+  CreateWatchesSchema,
+  DecideRequestSchema,
+  DeleteSpacePolicySchema,
+  DeviceIdSchema,
+  DidSchema,
+  encodeAllowlistCursor,
+  evaluateSpacePolicy,
+  type Invite,
+  isShareableSpaceRef,
+  ListAllowlistQuerySchema,
+  MAX_ALLOWLIST_LIMIT,
+  MAX_CHANGES,
+  MAX_WATCHES_PER_DEVICE,
+  parseSpaceRef,
+  PutSpacePolicySchema,
+  RedeemInviteSchema,
+  RegisterDeviceSchema,
+  RevokeSpacesSchema,
+  SyncRingMembersSchema,
   UnregisterDeviceSchema,
+  UnwatchSpacesSchema,
+  WatchableSpaceRefSchema,
 } from '@kinship/core';
 import { type Context, Hono } from 'hono';
 import { z } from 'zod';
@@ -229,17 +251,41 @@ export function createApp(deps: AppDeps) {
   // A recipient's device asks for a notify token per space (decision 0002). It
   // then calls authorizeSpaceSync on the issuer's PDS itself, passing `endpoint`
   // and the token, so no credential ever reaches the broker.
+  //
+  // Kinship card spaces require an allowlist entry (or being the space authority).
+  // Opted-in external spaces (e.g., standing 1:1 voice spaces) may be watched
+  // without a broker allowlist row; the authority's PDS enforces actual access.
   app.post(`/xrpc/${BROKER_METHOD.watchSpaces}`, requireXrpcDid(BROKER_METHOD.watchSpaces), async (c) => {
     const body = CreateWatchesSchema.safeParse(await c.req.json().catch(() => null));
     if (!body.success) return xrpcFail(c, 400, 'InvalidRequest', body.error.message);
     const recipientDid = c.get('did');
     const { deviceId, spaceRefs } = body.data;
-    const allowed = await Promise.all(spaceRefs.map((r) => deps.store.isAllowed(parseSpaceRef(r)?.authority ?? '', r, recipientDid)));
+    const shareableRefs = spaceRefs.filter(isShareableSpaceRef);
+    const allowed = await Promise.all(
+      shareableRefs.map(async (r) => {
+        const authority = parseSpaceRef(r)?.authority ?? '';
+        return authority === recipientDid || (await deps.store.isAllowed(authority, r, recipientDid));
+      }),
+    );
     if (allowed.includes(false)) return xrpcFail(c, 403, 'NotAllowed', 'no access to one of these spaces');
+    const existing = new Set(await deps.store.listWatchedSpaceRefs(recipientDid, deviceId));
+    const netNew = spaceRefs.filter((r) => !existing.has(r)).length;
+    if (existing.size + netNew > MAX_WATCHES_PER_DEVICE) {
+      return xrpcFail(c, 400, 'WatchLimitExceeded', `watch limit of ${MAX_WATCHES_PER_DEVICE} per device exceeded`);
+    }
     const items = spaceRefs.map((spaceRef) => ({ spaceRef, token: newToken() }));
     const watches = await Promise.all(items.map(async (i) => ({ tokenHash: await hashToken(i.token), spaceRef: i.spaceRef, recipientDid, deviceId })));
     await deps.store.putWatches(watches, now());
     return c.json({ endpoint: deps.publicBaseUrl, items });
+  });
+
+  // Drops a device's watches (e.g. contact unlink or opt-out) so future PDS
+  // notices receive a 400 and unregister cleanly.
+  app.post(`/xrpc/${BROKER_METHOD.unwatchSpaces}`, requireXrpcDid(BROKER_METHOD.unwatchSpaces), async (c) => {
+    const body = UnwatchSpacesSchema.safeParse(await c.req.json().catch(() => null));
+    if (!body.success) return xrpcFail(c, 400, 'InvalidRequest', body.error.message);
+    await deps.store.deleteWatches(c.get('did'), body.data.deviceId, body.data.spaceRefs);
+    return c.json({ unwatched: body.data.spaceRefs });
   });
 
   // What changed while the app was closed: one call here, not one per space.
@@ -279,20 +325,65 @@ export function createApp(deps: AppDeps) {
     return c.json({ unregistered: true });
   });
 
-  // Decision 0003: the broker is the managing app of every channel and context
-  // space. The issuer's PDS asks here before it issues a credential. It never
-  // asks about the issuer, who always has access.
+  // Composable managed-space policies for sibling apps (pair or ring-backed).
+  app.post(`/xrpc/${BROKER_METHOD.putSpacePolicy}`, requireXrpcDid(BROKER_METHOD.putSpacePolicy), async (c) => {
+    const body = PutSpacePolicySchema.safeParse(await c.req.json().catch(() => null));
+    if (!body.success) return xrpcFail(c, 400, 'InvalidRequest', body.error.message);
+    const ownerDid = c.get('did');
+    if (parseSpaceRef(body.data.spaceRef)?.authority !== ownerDid) {
+      return xrpcFail(c, 403, 'NotSpaceAuthority', 'you can only configure policies for your own spaces');
+    }
+    if (body.data.kind === 'pair' && body.data.peerDid === ownerDid) {
+      return xrpcFail(c, 400, 'InvalidRequest', 'peerDid must differ from space authority');
+    }
+    const policy = await deps.store.putSpacePolicy(ownerDid, body.data, now());
+    return c.json({ policy });
+  });
+
+  app.post(`/xrpc/${BROKER_METHOD.deleteSpacePolicy}`, requireXrpcDid(BROKER_METHOD.deleteSpacePolicy), async (c) => {
+    const body = DeleteSpacePolicySchema.safeParse(await c.req.json().catch(() => null));
+    if (!body.success) return xrpcFail(c, 400, 'InvalidRequest', body.error.message);
+    const ownerDid = c.get('did');
+    if (parseSpaceRef(body.data.spaceRef)?.authority !== ownerDid) {
+      return xrpcFail(c, 403, 'NotSpaceAuthority', 'you can only delete policies for your own spaces');
+    }
+    const deleted = await deps.store.deleteSpacePolicy(ownerDid, body.data.spaceRef);
+    return c.json({ deleted });
+  });
+
+  app.get(`/xrpc/${BROKER_METHOD.listSpacePolicies}`, requireXrpcDid(BROKER_METHOD.listSpacePolicies), async (c) => {
+    c.header('cache-control', 'no-store');
+    return c.json({ items: await deps.store.listSpacePolicies(c.get('did')) });
+  });
+
+  // Zero-PII projection of (memberDid -> ring) for ring-backed checkAccess.
+  app.post(`/xrpc/${BROKER_METHOD.syncRingMembers}`, requireXrpcDid(BROKER_METHOD.syncRingMembers), async (c) => {
+    const body = SyncRingMembersSchema.safeParse(await c.req.json().catch(() => null));
+    if (!body.success) return xrpcFail(c, 400, 'InvalidRequest', body.error.message);
+    await deps.store.syncRingMembers(c.get('did'), body.data.members, now());
+    return c.json({ count: body.data.members.length });
+  });
+
+  // Decision 0003: the broker is the managing app of Kinship card spaces and
+  // opted-in sibling-app spaces. The authority's PDS asks here before issuing a
+  // credential. It never asks about the authority, who always has access.
   app.get(`/xrpc/${ATPROTO_METHOD.checkAccess}`, async (c) => {
-    const space = ShareableSpaceRefSchema.safeParse(c.req.query('space'));
+    const space = WatchableSpaceRefSchema.safeParse(c.req.query('space'));
     const repo = DidSchema.optional().safeParse(c.req.query('repo'));
     if (!space.success || !repo.success) return xrpcFail(c, 400, 'InvalidRequest', 'invalid space or repo');
     const authority = parseSpaceRef(space.data)?.authority;
     const caller = await deps.verifyCaller(c.req.raw, ATPROTO_METHOD.checkAccess);
     if (!authority || caller !== authority) return xrpcFail(c, 401, 'AuthRequired', 'service auth from the space authority required');
     c.header('cache-control', 'no-store');
-    // No repo means an anonymous read. Only the issuer writes to these spaces.
-    const read = repo.data !== undefined && (await deps.store.isAllowed(authority, space.data, repo.data));
-    return c.json({ read, write: false });
+    // No repo means an anonymous read.
+    if (repo.data === undefined) return c.json({ read: false, write: false });
+    if (await deps.store.isAllowed(authority, space.data, repo.data)) {
+      return c.json({ read: true, write: false });
+    }
+    const policy = await deps.store.getSpacePolicy(authority, space.data);
+    if (!policy) return c.json({ read: false, write: false });
+    const memberRing = policy.kind === 'ring' ? await deps.store.getRingMember(authority, repo.data) : undefined;
+    return c.json(evaluateSpacePolicy(policy, repo.data, memberRing));
   });
 
   // The two notify routes carry no service auth: the token is the proof.

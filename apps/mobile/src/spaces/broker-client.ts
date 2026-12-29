@@ -1,7 +1,22 @@
 import type { AccountAgent } from '@atproto/lex-client';
 import {
-  type AllowlistPage, AllowlistPageSchema, BROKER_METHOD, type CreateInvite, type DecideRequest,
-  type DevicePlatform, DidSchema, type RedeemInvite, ShareableSpaceRefSchema, type SpaceChange, SpaceChangeSchema,
+  type AllowlistPage,
+  AllowlistPageSchema,
+  BROKER_METHOD,
+  type CreateInvite,
+  type DecideRequest,
+  type DevicePlatform,
+  DidSchema,
+  ListSpacePoliciesResponseSchema,
+  type PutSpacePolicy,
+  type RedeemInvite,
+  type RingMember,
+  ShareableSpaceRefSchema,
+  type SpaceChange,
+  SpaceChangeSchema,
+  type StoredSpacePolicy,
+  StoredSpacePolicySchema,
+  WatchableSpaceRefSchema,
 } from '@kinship/core';
 import { z } from 'zod';
 
@@ -78,9 +93,25 @@ const UriStringSchema = z.string().refine((v): v is `${string}:${string}` => /^[
 
 const WatchSpacesResponseSchema = z.object({
   endpoint: UriStringSchema,
-  items: z.array(z.object({ spaceRef: ShareableSpaceRefSchema, token: z.string() })),
+  items: z.array(z.object({ spaceRef: WatchableSpaceRefSchema, token: z.string() })),
 });
 export type WatchSpacesResponse = z.infer<typeof WatchSpacesResponseSchema>;
+
+const UnwatchSpacesResponseSchema = z.object({
+  unwatched: z.array(WatchableSpaceRefSchema),
+});
+
+const PutSpacePolicyResponseSchema = z.object({
+  policy: StoredSpacePolicySchema,
+});
+
+const DeleteSpacePolicyResponseSchema = z.object({
+  deleted: z.boolean(),
+});
+
+const SyncRingMembersResponseSchema = z.object({
+  count: z.number().int().nonnegative(),
+});
 
 const ListChangesResponseSchema = z.object({
   items: z.array(SpaceChangeSchema),
@@ -225,6 +256,10 @@ export class KinshipBrokerClient {
     return this.call(this.transport, BROKER_METHOD.watchSpaces, { method: 'POST', body: input }, WatchSpacesResponseSchema);
   }
 
+  unwatchSpaces(input: { deviceId: string; spaceRefs: string[] }): Promise<{ unwatched: string[] }> {
+    return this.call(this.transport, BROKER_METHOD.unwatchSpaces, { method: 'POST', body: input }, UnwatchSpacesResponseSchema);
+  }
+
   listChanges(deviceId: string): Promise<{ items: SpaceChange[] }> {
     return this.call(this.transport, BROKER_METHOD.listChanges, { method: 'GET', params: { deviceId } }, ListChangesResponseSchema);
   }
@@ -239,5 +274,21 @@ export class KinshipBrokerClient {
 
   unregisterDevice(input: { deviceId: string }): Promise<{ unregistered: true }> {
     return this.call(this.transport, BROKER_METHOD.unregisterDevice, { method: 'POST', body: input }, UnregisterDeviceResponseSchema);
+  }
+
+  putSpacePolicy(input: PutSpacePolicy): Promise<{ policy: StoredSpacePolicy }> {
+    return this.call(this.transport, BROKER_METHOD.putSpacePolicy, { method: 'POST', body: input }, PutSpacePolicyResponseSchema);
+  }
+
+  deleteSpacePolicy(input: { spaceRef: string }): Promise<{ deleted: boolean }> {
+    return this.call(this.transport, BROKER_METHOD.deleteSpacePolicy, { method: 'POST', body: input }, DeleteSpacePolicyResponseSchema);
+  }
+
+  listSpacePolicies(): Promise<{ items: StoredSpacePolicy[] }> {
+    return this.call(this.transport, BROKER_METHOD.listSpacePolicies, { method: 'GET' }, ListSpacePoliciesResponseSchema);
+  }
+
+  syncRingMembers(input: { members: RingMember[] }): Promise<{ count: number }> {
+    return this.call(this.transport, BROKER_METHOD.syncRingMembers, { method: 'POST', body: input }, SyncRingMembersResponseSchema);
   }
 }

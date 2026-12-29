@@ -247,4 +247,109 @@ describe('createSpaceSync', () => {
     await clearDevicePushToken(broker, PHONE);
     expect(unregisterDevice).toHaveBeenCalledWith({ deviceId: PHONE });
   });
+
+  it('logs content-free DunbarEvent vitality pings for external spaces without calling openSpace', async () => {
+    const conv = `at:space/${ALICE}/dev.antiphony.space.conversation/pair1`;
+    const fake = makeFakeSpaces({});
+    const ackChanges = vi.fn(async () => ({ acked: 2 }));
+    const broker = {
+      listChanges: vi.fn(async () => ({
+        items: [
+          { spaceRef: conv, changedAt: 1_000_000 },
+          { spaceRef: conv, changedAt: 1_005_000 }, // within 15m cooldown
+          { spaceRef: conv, changedAt: 2_000_000 }, // after 15m cooldown
+        ],
+      })),
+      ackChanges,
+    } as unknown as KinshipBrokerClient;
+
+    let seq = 0;
+    const sync = createSpaceSync({ brokerServiceRef: BROKER_REF, spaces: fake.spaces });
+    const res = await sync.pullPendingChanges(makeAgent(BOB), broker, PHONE, {
+      externalBindings: new Map([[conv, { spaceRef: conv, contactId: 'contact-alice' }]]),
+      makeTid: () => `tid-${++seq}`,
+    });
+
+    expect(fake.spaces.openSpace).not.toHaveBeenCalled();
+    expect(res.updated).toEqual([]);
+    expect(res.revoked).toEqual([]);
+    expect(res.failed).toEqual([]);
+    expect(res.vitality).toEqual([
+      {
+        spaceRef: conv,
+        contactId: 'contact-alice',
+        event: { tid: 'tid-1', contactId: 'contact-alice', at: 1_000_000, type: 'interaction', kind: 'space_activity' },
+      },
+      {
+        spaceRef: conv,
+        contactId: 'contact-alice',
+        event: { tid: 'tid-2', contactId: 'contact-alice', at: 2_000_000, type: 'interaction', kind: 'space_activity' },
+      },
+    ]);
+    expect(ackChanges).toHaveBeenCalledWith({
+      deviceId: PHONE,
+      changes: [
+        { spaceRef: conv, changedAt: 1_000_000 },
+        { spaceRef: conv, changedAt: 1_005_000 },
+        { spaceRef: conv, changedAt: 2_000_000 },
+      ],
+    });
+  });
+
+  it('unwatches unlinked external spaces and spaces revoked during renewal', async () => {
+    const unlinked = `at:space/${ALICE}/audio.voxpop.space.dm/old`;
+    const revokedConv = `at:space/${ALICE}/dev.antiphony.space.conversation/revoked`;
+    const fake = makeFakeSpaces({});
+    const unwatchSpaces = vi.fn(async (input: { spaceRefs: string[] }) => ({ unwatched: input.spaceRefs }));
+    const watchSpaces = vi.fn(async (input: { spaceRefs: string[] }) => ({
+      endpoint: 'https://kinship.test',
+      items: input.spaceRefs.map((ref) => ({ spaceRef: ref, token: `tok-${ref}` })),
+    }));
+    const ackChanges = vi.fn(async () => ({ acked: 2 }));
+    const broker = {
+      listChanges: vi.fn(async () => ({
+        items: [
+          { spaceRef: unlinked, changedAt: 10 },
+          { spaceRef: revokedConv, changedAt: 20 },
+        ],
+      })),
+      watchSpaces,
+      unwatchSpaces,
+      ackChanges,
+    } as unknown as KinshipBrokerClient;
+
+    const sync = createSpaceSync({ brokerServiceRef: BROKER_REF, spaces: fake.spaces });
+    const res = await sync.pullPendingChanges(makeAgent(BOB), broker, PHONE, {
+      externalBindings: new Map([[revokedConv, { spaceRef: revokedConv, contactId: 'contact-alice' }]]),
+      renewExternalWatch: async () => {
+        throw Object.assign(new Error('not found'), { error: 'SpaceNotFound' });
+      },
+    });
+
+    expect(fake.spaces.openSpace).not.toHaveBeenCalled();
+    expect(res.vitality).toEqual([]);
+    expect(res.revoked).toEqual([unlinked, revokedConv]);
+    expect(unwatchSpaces).toHaveBeenCalledWith({ deviceId: PHONE, spaceRefs: [unlinked] });
+    expect(unwatchSpaces).toHaveBeenCalledWith({ deviceId: PHONE, spaceRefs: [revokedConv] });
+    expect(ackChanges).toHaveBeenCalledOnce();
+  });
+
+  it('provides watchExternalSpaces and unwatchExternalSpaces helpers', async () => {
+    const conv = `at:space/${ALICE}/dev.antiphony.space.conversation/pair1`;
+    const fake = makeFakeSpaces({});
+    const registerWithPds = vi.fn(async () => {});
+    const broker = {
+      watchSpaces: vi.fn(async () => ({
+        endpoint: 'https://kinship.test',
+        items: [{ spaceRef: conv, token: 'tok-1' }],
+      })),
+      unwatchSpaces: vi.fn(async () => ({ unwatched: [conv] })),
+    } as unknown as KinshipBrokerClient;
+
+    const sync = createSpaceSync({ brokerServiceRef: BROKER_REF, spaces: fake.spaces });
+    const watches = await sync.watchExternalSpaces(broker, PHONE, [conv], registerWithPds);
+    expect(watches.get(conv)).toEqual({ endpoint: 'https://kinship.test', token: 'tok-1' });
+    expect(registerWithPds).toHaveBeenCalledWith(conv, { endpoint: 'https://kinship.test', token: 'tok-1' });
+    expect(await sync.unwatchExternalSpaces(broker, PHONE, [conv])).toEqual([conv]);
+  });
 });

@@ -492,3 +492,147 @@ describe('allowlist listing (decision 0003)', () => {
     }
   });
 });
+
+describe('external space watches & composable policies', () => {
+  const CONV = `at:space/${ALICE}/dev.antiphony.space.conversation/pair1`;
+  const CIRCLE = `at:space/${ALICE}/app.bardcast.space.circle/close`;
+  const VAULT = `at:space/${ALICE}/app.kinship.space.vault/self`;
+  const NOTIFY = '/xrpc/com.atproto.space.notifySpaceUpdate';
+  const CONFIRM = '/xrpc/com.atproto.space.confirmRegistration';
+  const CHECK = '/xrpc/com.atproto.managedspace.checkAccess';
+  const update = { $type: 'com.atproto.space.notifySpaceUpdate#repoWrite', spaceRev: '3k1' };
+
+  it('watches external spaces without an allowlist row, delivers changes, and unwatch returns 400 to future notices', async () => {
+    const { call, clock } = setup();
+    const watchRes = await call(xrpc(BROKER_METHOD.watchSpaces), BOB, { deviceId: PHONE, spaceRefs: [CONV] });
+    expect(watchRes.status).toBe(200);
+    const { items } = (await watchRes.json()) as { endpoint: string; items: { spaceRef: string; token: string }[] };
+    const token = items[0]!.token;
+
+    const confirmRes = await call(CONFIRM, null, { space: CONV, token, challenge: 'chal-1' });
+    expect(confirmRes.status).toBe(200);
+    expect(await confirmRes.json()).toEqual({ challenge: 'chal-1' });
+
+    clock.t += 5000;
+    expect((await call(NOTIFY, null, { space: CONV, token, update })).status).toBe(200);
+
+    const changes = (await (await call(xrpc(BROKER_METHOD.listChanges, { deviceId: PHONE }), BOB)).json()) as {
+      items: { spaceRef: string; changedAt: number }[];
+    };
+    expect(changes.items).toEqual([{ spaceRef: CONV, changedAt: 1_005_000 }]);
+
+    expect((await call(xrpc(BROKER_METHOD.ackChanges), BOB, { deviceId: PHONE, changes: changes.items })).status).toBe(200);
+    expect((await (await call(xrpc(BROKER_METHOD.listChanges, { deviceId: PHONE }), BOB)).json()) as unknown).toEqual({ items: [] });
+
+    // Unwatching drops the watch so the PDS receives 400 and unregisters.
+    const unwatchRes = await call(xrpc(BROKER_METHOD.unwatchSpaces), BOB, { deviceId: PHONE, spaceRefs: [CONV] });
+    expect(unwatchRes.status).toBe(200);
+    expect(await unwatchRes.json()).toEqual({ unwatched: [CONV] });
+    expect((await call(NOTIFY, null, { space: CONV, token, update })).status).toBe(400);
+  });
+
+  it('rejects vault spaces on watchSpaces, putSpacePolicy, and checkAccess', async () => {
+    const { call } = setup();
+    expect((await call(xrpc(BROKER_METHOD.watchSpaces), ALICE, { deviceId: PHONE, spaceRefs: [VAULT] })).status).toBe(400);
+    expect((await call(xrpc(BROKER_METHOD.putSpacePolicy), ALICE, { kind: 'pair', spaceRef: VAULT, peerDid: BOB })).status).toBe(400);
+    expect((await call(`${CHECK}?${new URLSearchParams({ space: VAULT, repo: BOB })}`, ALICE)).status).toBe(400);
+  });
+
+  it('evaluates pair policies and drops watches on deleteSpacePolicy', async () => {
+    const { call } = setup();
+    // Non-owner cannot register policy.
+    expect((await call(xrpc(BROKER_METHOD.putSpacePolicy), CAROL, { kind: 'pair', spaceRef: CONV, peerDid: BOB })).status).toBe(403);
+    // Self-pair rejected.
+    expect((await call(xrpc(BROKER_METHOD.putSpacePolicy), ALICE, { kind: 'pair', spaceRef: CONV, peerDid: ALICE })).status).toBe(400);
+
+    const putRes = await call(xrpc(BROKER_METHOD.putSpacePolicy), ALICE, {
+      kind: 'pair',
+      spaceRef: CONV,
+      peerDid: BOB,
+      allowWrite: true,
+    });
+    expect(putRes.status).toBe(200);
+
+    const listRes = await call(xrpc(BROKER_METHOD.listSpacePolicies), ALICE);
+    expect(listRes.status).toBe(200);
+    expect(((await listRes.json()) as { items: unknown[] }).items).toHaveLength(1);
+
+    expect(await (await call(`${CHECK}?${new URLSearchParams({ space: CONV, repo: BOB })}`, ALICE)).json()).toEqual({
+      read: true,
+      write: true,
+    });
+    expect(await (await call(`${CHECK}?${new URLSearchParams({ space: CONV, repo: CAROL })}`, ALICE)).json()).toEqual({
+      read: false,
+      write: false,
+    });
+    expect(await (await call(`${CHECK}?${new URLSearchParams({ space: CONV })}`, ALICE)).json()).toEqual({
+      read: false,
+      write: false,
+    });
+
+    // Register a watch for BOB, then delete policy — watch must be dropped.
+    const watchRes = await call(xrpc(BROKER_METHOD.watchSpaces), BOB, { deviceId: PHONE, spaceRefs: [CONV] });
+    const { items } = (await watchRes.json()) as { items: { token: string }[] };
+    const delRes = await call(xrpc(BROKER_METHOD.deleteSpacePolicy), ALICE, { spaceRef: CONV });
+    expect(delRes.status).toBe(200);
+    expect(await delRes.json()).toEqual({ deleted: true });
+
+    expect(await (await call(`${CHECK}?${new URLSearchParams({ space: CONV, repo: BOB })}`, ALICE)).json()).toEqual({
+      read: false,
+      write: false,
+    });
+    expect((await call(NOTIFY, null, { space: CONV, token: items[0]!.token, update })).status).toBe(400);
+  });
+
+  it('evaluates ring policies and drops watches when syncRingMembers demotes a member', async () => {
+    const { call } = setup();
+    const putRes = await call(xrpc(BROKER_METHOD.putSpacePolicy), ALICE, {
+      kind: 'ring',
+      spaceRef: CIRCLE,
+      maxRing: 'sympathy',
+      allowWrite: false,
+    });
+    expect(putRes.status).toBe(200);
+
+    const syncRes = await call(xrpc(BROKER_METHOD.syncRingMembers), ALICE, {
+      members: [
+        { did: BOB, ring: 'support' },
+        { did: CAROL, ring: 'affinity' },
+      ],
+    });
+    expect(syncRes.status).toBe(200);
+    expect(await syncRes.json()).toEqual({ count: 2 });
+
+    expect(await (await call(`${CHECK}?${new URLSearchParams({ space: CIRCLE, repo: BOB })}`, ALICE)).json()).toEqual({
+      read: true,
+      write: false,
+    });
+    expect(await (await call(`${CHECK}?${new URLSearchParams({ space: CIRCLE, repo: CAROL })}`, ALICE)).json()).toEqual({
+      read: false,
+      write: false,
+    });
+
+    const bobWatch = ((await (await call(xrpc(BROKER_METHOD.watchSpaces), BOB, { deviceId: PHONE, spaceRefs: [CIRCLE] })).json()) as {
+      items: { token: string }[];
+    }).items[0]!.token;
+
+    // Demote BOB to affinity and promote CAROL to sympathy.
+    await call(xrpc(BROKER_METHOD.syncRingMembers), ALICE, {
+      members: [
+        { did: BOB, ring: 'affinity' },
+        { did: CAROL, ring: 'sympathy' },
+      ],
+    });
+
+    expect(await (await call(`${CHECK}?${new URLSearchParams({ space: CIRCLE, repo: BOB })}`, ALICE)).json()).toEqual({
+      read: false,
+      write: false,
+    });
+    expect(await (await call(`${CHECK}?${new URLSearchParams({ space: CIRCLE, repo: CAROL })}`, ALICE)).json()).toEqual({
+      read: true,
+      write: false,
+    });
+    // BOB's watch was dropped on demotion.
+    expect((await call(NOTIFY, null, { space: CIRCLE, token: bobWatch, update })).status).toBe(400);
+  });
+});
