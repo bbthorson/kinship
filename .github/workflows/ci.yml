@@ -22,6 +22,7 @@ jobs:
     timeout-minutes: 15
     env:
       WRANGLER_SEND_METRICS: 'false'
+      EXPO_NO_TELEMETRY: '1'
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
@@ -30,8 +31,8 @@ jobs:
           node-version-file: .nvmrc
           cache: npm
 
-      # setup-node ignores `packageManager`, and Node 22 bundles npm 10, which
-      # cannot install this tree. Install the pinned npm explicitly.
+      # setup-node ignores `packageManager`, and Node 26 bundles npm 11.
+      # Install the pinned npm explicitly.
       - name: Use the pinned npm
         run: |
           set -euo pipefail
@@ -41,17 +42,6 @@ jobs:
 
       # `npm ci` fails if package.json and the lockfile disagree: that is the check.
       - run: npm ci
-      - run: npm run typecheck
-      - run: npm test
-
-      - name: Bundle the site
-        working-directory: apps/site
-        run: npx wrangler deploy --dry-run --outdir "$RUNNER_TEMP/site"
-
-      # Bundle the Android app's JavaScript. This catches bad imports and
-      # version mismatches, not native build problems.
-      - name: Bundle the Android app
-        working-directory: apps/mobile
-        env:
-          EXPO_NO_TELEMETRY: '1'
-        run: npx expo export --platform android --output-dir "$RUNNER_TEMP/mobile"
+      # Types, tests, the site bundle and the Android bundle. The bundle catches
+      # bad imports and version mismatches, not native build problems.
+      - run: npm run verify

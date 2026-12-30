@@ -21,7 +21,7 @@ early-access waitlist endpoint (`POST /api/waitlist`), social preview (`/og-imag
 
 ## Commands
 
-Run from the repo root (Node 22, npm 12):
+Run from the repo root (Node 26, npm 12):
 
 ```bash
 npm run dev:site                               # local wrangler dev

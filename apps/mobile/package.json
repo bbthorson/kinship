@@ -7,6 +7,7 @@
     "start": "expo start",
     "android": "expo run:android",
     "bundle": "expo export --platform android",
+    "check:bundle": "expo export --platform android --output-dir \"${RUNNER_TEMP:-${TMPDIR:-/tmp}}/kinship-mobile\"",
     "typecheck": "tsc -p ."
   },
   "dependencies": {

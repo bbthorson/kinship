@@ -3,7 +3,7 @@
 Kinship: contacts on AT Protocol Spaces. Read `README.md`, then `docs/prd.md` and
 `docs/open-questions.md` before designing anything.
 
-- npm workspaces, npm 12, Node 22. `npm test`, `npm run typecheck`.
+- npm workspaces, npm 12, Node 26. `npm run verify` runs every CI check; `npm test` and `npm run typecheck` run alone.
 - Tests are colocated `*.test.ts`; import `describe`/`it`/`expect` from `vitest`, use `it`.
 - Zod for every input and every DB row read. No `any`, no raw casts.
 - Kinship uses the shared Bouncer service (`https://bouncer.bbthorson.workers.dev`, `did:web:bouncer.bbthorson.workers.dev#bouncer`) via `@phonicfactory/bouncer-client` and `@phonicfactory/bouncer-shared` (`com.phonicfactory.bouncer.*`). The standalone local broker has been retired.
