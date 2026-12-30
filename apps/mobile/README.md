@@ -31,7 +31,7 @@ that it didn't change `app.json`.
   change how Kinship behaves (decision 0006).
 - `src/accounts/`: signing in, looking up accounts and pairing them with contacts. `api.ts`, `pair.ts` and
   `sources.ts` are tested without a phone; `oauth.ts` and `provider.tsx` touch it.
-- `src/spaces/`: Spaces client, shared Bouncer XRPC client (`@bbthorson/bouncer-client`), incremental Dunbar ring sync (`ring-sync.ts` → `kinship:{support,sympathy,affinity,clan}`), push token registration (`registerDevice`/`unregisterDevice`), and background wake sync (`listChanges`/`ackChanges`). `bouncer-client.ts`, `ring-sync.ts`, `sync-engine.ts`, `push.ts`, and `background-wake.ts` are tested without a phone; `push-native.ts` and `provider.tsx` wire `expo-notifications` and `expo-task-manager`. EAS/FCM builds need Firebase Android credentials (`google-services.json` supplied via EAS secret / FCM v1 key configured in EAS).
+- `src/spaces/`: Spaces client, shared Bouncer XRPC client (`@phonicfactory/bouncer-client`), incremental Dunbar ring sync (`ring-sync.ts` → `kinship:{support,sympathy,affinity,clan}`), push token registration (`registerDevice`/`unregisterDevice`), and background wake sync (`listChanges`/`ackChanges`). `bouncer-client.ts`, `ring-sync.ts`, `sync-engine.ts`, `push.ts`, and `background-wake.ts` are tested without a phone; `push-native.ts` and `provider.tsx` wire `expo-notifications` and `expo-task-manager`. EAS/FCM builds need Firebase Android credentials (`google-services.json` supplied via EAS secret / FCM v1 key configured in EAS).
 - `src/messaging/`: which app Message opens. Add one in `channels.ts` (decision 0008).
 - `src/ui/welcome.tsx`: the first run (decision 0009). It shows until the `welcomed` setting is saved, and never to
   someone who already has saved people. The splash is `assets/splash.svg`; export it to `splash.png` after a change.
@@ -46,7 +46,7 @@ expects. Update them together with `expo`.
 
 ## Talking to spaces
 
-Use `@atproto/lex-space` and `@bbthorson/bouncer-client` (`https://bouncer.bbthorson.workers.dev`).
+Use `@atproto/lex-space` and `@phonicfactory/bouncer-client` (`https://bouncer.bbthorson.workers.dev`).
 
 - **Create** each channel and context space with `managedspace.policy`, `managingApp` =
   `did:web:bouncer.bbthorson.workers.dev#bouncer` (decision 0003).

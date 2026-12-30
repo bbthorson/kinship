@@ -28,4 +28,4 @@ export {
   BOUNCER_NS,
   BOUNCER_SERVICE_ID,
   type BouncerMethod,
-} from '@bbthorson/bouncer-shared';
+} from '@phonicfactory/bouncer-shared';
