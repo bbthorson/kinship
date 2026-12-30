@@ -26,6 +26,7 @@
         { "image": "./assets/splash.png", "imageWidth": 180, "backgroundColor": "#FBFAF7", "dark": { "image": "./assets/splash.png", "backgroundColor": "#151613" } }
       ],
       "expo-contacts",
+      "expo-notifications",
       "./plugins/with-message-apps.js",
       "expo-secure-store",
       ["expo-sqlite", { "useSQLCipher": true }],

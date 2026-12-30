@@ -1,6 +1,6 @@
 # 0002: Phones register for changes; Kinship only relays the notice
 
-Status: accepted (2026-11-19, revised 2026-12-25, verified live on Bluesky mainnet 2026-12-28 — 10/10 pass, see below). The broker's half is built and verified against live PDSes; EAS/FCM mobile push wiring remains pending (`PushTokenSource` in `apps/mobile/src/spaces/push.ts`).
+Status: accepted (2026-11-19, revised 2026-12-25, verified live on Bluesky mainnet 2026-12-28 — 10/10 pass, see below). Both broker and `apps/mobile` push registration (`registerDevice`/`unregisterDevice`) and background wake handling (`listChanges`/`ackChanges` via `expo-notifications` + `expo-task-manager`) are built; physical-device push verification waits on EAS/FCM credentials.
 
 The first version had Kinship run a sync service and consume its Jetstream. That needed recipients'
 sessions on a server and passed contact records through it in plaintext. The published protocol
@@ -53,9 +53,10 @@ recipient's phone ──6. authorizeSpaceSync again, pull S──▶ issuer's PD
   change missed then is not noticed until the one after it. The app should compare `spaceRev` when it
   next authorizes, and recheck every space occasionally (monthly, say).
 - Broker push dispatch (`apps/broker/src/push/`: pluggable FCM/APNs-shaped `PushProvider`, `ExpoPushProvider`,
-  and `NoopPushProvider`, backed by `0007_push_devices.sql`) is built; wiring `expo-notifications` in `apps/mobile`
-  waits on EAS/FCM credentials (`PushTokenSource` in `apps/mobile/src/spaces/push.ts`). Until then, changes arrive
-  when the app opens.
+  and `NoopPushProvider`, backed by `0007_push_devices.sql`) and `apps/mobile` push registration and background wake
+  handling (`src/spaces/push.ts`, `src/spaces/background-wake.ts`, `src/spaces/push-native.ts`, `src/spaces/provider.tsx`)
+  are built. End-to-end delivery on a physical phone waits on EAS/FCM credentials (`google-services.json` / FCM v1 key).
+  Until then, changes arrive when the app opens.
 
 ## Before relying on this
 

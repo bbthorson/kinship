@@ -11,6 +11,7 @@ import { readBackup, type ReadBackupResult, saveBackup, shareBackup } from './ba
 import { discardJournalDb, KeyLostError, openJournalDb } from './db';
 import { buildJournal, type EventDraft, type Journal, planEvergreen, planRhythm, planRing, planSnooze, planTalk } from './journal';
 import { fold } from '../contacts/search';
+import { mirrorDeviceId } from '../spaces/push-native';
 import { afterMerge, detailsOf, type Reachable, staleDetails } from './match';
 import { type JournalData, JournalStore, type Merge, type Prefs } from './store';
 
@@ -30,6 +31,8 @@ interface Saved extends JournalData {
   seenAccounts: string[];
   /** False only on a first run. */
   welcomed: boolean;
+  /** Random install UUID used for per-device broker watches and push tokens. */
+  deviceId: string;
 }
 
 type State = { status: 'loading' } | { status: 'error'; keyLost: boolean } | ({ status: 'ready'; journal: Journal } & Saved);
@@ -105,10 +108,16 @@ async function readAll(store: JournalStore): Promise<Saved> {
     recoveryCode = createRecoveryCode(Crypto.getRandomBytes);
     await store.setRecoveryCode(recoveryCode);
   }
+  let deviceId = await store.deviceId();
+  if (!deviceId) {
+    deviceId = Crypto.randomUUID();
+    await store.setDeviceId(deviceId);
+  }
+  void mirrorDeviceId(deviceId).catch(() => undefined);
   const data = await store.load();
   // Whoever already has something saved, from before this or from a backup, doesn't need a welcome.
   const welcomed = data.people.length > 0 || data.unreadable > 0 || (await store.welcomed());
-  return { ...data, welcomed, lastBackupAt: await store.lastBackupAt(), recoveryCode, dismissedAccounts: await store.dismissedAccounts(), merges: await store.merges(), notSame: await store.notSame(), hiddenAccounts: await store.hiddenAccounts(), prefs: await store.prefs(), reachedOut: await store.reachedOut(), seenAccounts: await store.seenAccounts() };
+  return { ...data, welcomed, deviceId, lastBackupAt: await store.lastBackupAt(), recoveryCode, dismissedAccounts: await store.dismissedAccounts(), merges: await store.merges(), notSame: await store.notSame(), hiddenAccounts: await store.hiddenAccounts(), prefs: await store.prefs(), reachedOut: await store.reachedOut(), seenAccounts: await store.seenAccounts() };
 }
 
 const newestTid = (data: JournalData) => [...data.events, ...data.otherEvents].reduce((max, e) => (e.tid > max ? e.tid : max), '');
