@@ -1,5 +1,7 @@
 # CLAUDE.md
 
+Shared rules for every Phonic Factory repo: [engineering standard](https://github.com/phonicfactory/.github/blob/main/FACTORY.md) and [philosophy](https://github.com/phonicfactory/.github/blob/main/PHILOSOPHY.md). Where they disagree with this file, this file wins.
+
 Kinship: contacts on AT Protocol Spaces. Read `README.md`, then `docs/prd.md` and
 `docs/open-questions.md` before designing anything.
 
