@@ -20,7 +20,7 @@ import {
 } from '@kinship/core';
 import type { DunbarEvent, InteractionKind } from '@kinship/dunbar';
 import { z } from 'zod';
-import { BrokerError, type KinshipBrokerClient } from './broker-client';
+import { type BouncerClient, BouncerError } from './bouncer-client';
 import { channelSpaceLex, contextSpaceLex } from './schemas';
 
 const WATCH_BATCH_SIZE = 32;
@@ -71,11 +71,15 @@ export interface PullPendingChangesResult {
 }
 
 export interface SpaceSyncOptions {
-  /** `<brokerDid>#kinship_broker`, set as `managingApp` on created spaces. */
-  brokerServiceRef: string;
+  /** `<bouncerDid>#bouncer`, set as `managingApp` on created spaces. */
+  bouncerServiceRef: string;
   /** Optional `@atproto/lex-space` `Spaces` instance (injectable with `safeFetch`/`plcUrl` in Node tests). */
   spaces?: Spaces;
 }
+
+const UriStringSchema = z
+  .string()
+  .refine((v): v is `${string}:${string}` => /^[a-z][a-z0-9+.-]*:/.test(v), 'not a URI');
 
 const SpaceRefStringSchema = z.string().refine(
   (v): v is SpaceRefString => v.startsWith('at:space/') && parseSpaceRef(v) !== null,
@@ -105,8 +109,8 @@ function toTypedLexMap<T extends NsidString>(type: T, value: object) {
 }
 
 function isRevokedError(err: unknown): boolean {
-  if (err instanceof BrokerError) {
-    return err.status === 403 && REVOKED_SPACE_ERRORS.has(err.error);
+  if (err instanceof BouncerError) {
+    return err.status === 403 && REVOKED_SPACE_ERRORS.has(err.code);
   }
   if (typeof err === 'object' && err !== null && 'error' in err && typeof err.error === 'string') {
     return REVOKED_SPACE_ERRORS.has(err.error);
@@ -115,7 +119,7 @@ function isRevokedError(err: unknown): boolean {
 }
 
 async function fetchWatches(
-  broker: KinshipBrokerClient,
+  broker: BouncerClient,
   deviceId: string,
   spaceRefs: readonly string[],
 ): Promise<Map<string, NotifyRegistration>> {
@@ -123,15 +127,16 @@ async function fetchWatches(
   for (let i = 0; i < spaceRefs.length; i += WATCH_BATCH_SIZE) {
     const batch = spaceRefs.slice(i, i + WATCH_BATCH_SIZE);
     const res = await broker.watchSpaces({ deviceId, spaceRefs: batch });
+    const endpoint = UriStringSchema.parse(res.endpoint);
     for (const item of res.items) {
-      map.set(item.spaceRef, { endpoint: res.endpoint, token: item.token });
+      map.set(item.spaceRef, { endpoint, token: item.token });
     }
   }
   return map;
 }
 
 async function fetchWatchesTolerant(
-  broker: KinshipBrokerClient,
+  broker: BouncerClient,
   deviceId: string,
   spaceRefs: readonly string[],
 ): Promise<{ watches: Map<string, NotifyRegistration>; revoked: Set<string>; failed: Map<string, unknown> }> {
@@ -143,8 +148,9 @@ async function fetchWatchesTolerant(
     const batch = spaceRefs.slice(i, i + WATCH_BATCH_SIZE);
     try {
       const res = await broker.watchSpaces({ deviceId, spaceRefs: batch });
+      const endpoint = UriStringSchema.parse(res.endpoint);
       for (const item of res.items) {
-        watches.set(item.spaceRef, { endpoint: res.endpoint, token: item.token });
+        watches.set(item.spaceRef, { endpoint, token: item.token });
       }
     } catch (err) {
       if (!isRevokedError(err) || batch.length === 1) {
@@ -159,8 +165,9 @@ async function fetchWatchesTolerant(
       for (const ref of batch) {
         try {
           const single = await broker.watchSpaces({ deviceId, spaceRefs: [ref] });
+          const endpoint = UriStringSchema.parse(single.endpoint);
           const item = single.items[0];
-          if (item) watches.set(item.spaceRef, { endpoint: single.endpoint, token: item.token });
+          if (item) watches.set(item.spaceRef, { endpoint, token: item.token });
         } catch (singleErr) {
           if (isRevokedError(singleErr)) revoked.add(ref);
           else failed.set(ref, singleErr);
@@ -182,7 +189,7 @@ export function createSpaceSync(options: SpaceSyncOptions) {
   async function createChannelSpace(agent: AccountAgent, record: CardChannelRecord): Promise<CreatedSpaceResult> {
     const valid = CardChannelRecordSchema.parse(record);
     const space = await spaces.createSpace(agent, channelSpaceLex, {
-      policy: managedspace.policy.$build({ managingApp: options.brokerServiceRef }),
+      policy: managedspace.policy.$build({ managingApp: options.bouncerServiceRef }),
     });
     const res = await space.putRecord(toTypedLexMap(NSID.cardChannel, valid), 'self', { validate: false });
     return { spaceRef: space.uri, uri: res.body.uri, cid: res.body.cid };
@@ -191,7 +198,7 @@ export function createSpaceSync(options: SpaceSyncOptions) {
   async function createContextSpace(agent: AccountAgent, record: CardContextRecord): Promise<CreatedSpaceResult> {
     const valid = CardContextRecordSchema.parse(record);
     const space = await spaces.createSpace(agent, contextSpaceLex, {
-      policy: managedspace.policy.$build({ managingApp: options.brokerServiceRef }),
+      policy: managedspace.policy.$build({ managingApp: options.bouncerServiceRef }),
     });
     const res = await space.putRecord(toTypedLexMap(NSID.cardContext, valid), 'self', { validate: false });
     return { spaceRef: space.uri, uri: res.body.uri, cid: res.body.cid };
@@ -214,7 +221,7 @@ export function createSpaceSync(options: SpaceSyncOptions) {
   }
 
   async function revokeRecipientBundle(
-    broker: KinshipBrokerClient,
+    broker: BouncerClient,
     entry: GrantEntry,
     bundleId: string,
     recipientDid: string,
@@ -228,7 +235,7 @@ export function createSpaceSync(options: SpaceSyncOptions) {
   }
 
   async function listAllAllowlist(
-    broker: KinshipBrokerClient,
+    broker: BouncerClient,
     filter: { space?: string; did?: string } = {},
   ): Promise<AllowlistEntry[]> {
     const items: AllowlistEntry[] = [];
@@ -284,7 +291,7 @@ export function createSpaceSync(options: SpaceSyncOptions) {
 
   async function redeemAndWatch(
     agent: AccountAgent,
-    broker: KinshipBrokerClient,
+    broker: BouncerClient,
     deviceId: string,
     token: string,
   ): Promise<RedeemAndWatchResult> {
@@ -306,7 +313,7 @@ export function createSpaceSync(options: SpaceSyncOptions) {
   }
 
   async function watchExternalSpaces(
-    broker: KinshipBrokerClient,
+    broker: BouncerClient,
     deviceId: string,
     spaceRefs: readonly string[],
     registerWithPds?: ExternalWatchRenewal,
@@ -321,7 +328,7 @@ export function createSpaceSync(options: SpaceSyncOptions) {
   }
 
   async function unwatchExternalSpaces(
-    broker: KinshipBrokerClient,
+    broker: BouncerClient,
     deviceId: string,
     spaceRefs: readonly string[],
   ): Promise<string[]> {
@@ -336,7 +343,7 @@ export function createSpaceSync(options: SpaceSyncOptions) {
 
   async function pullPendingChanges(
     agent: AccountAgent,
-    broker: KinshipBrokerClient,
+    broker: BouncerClient,
     deviceId: string,
     opts: PullPendingChangesOptions = {},
   ): Promise<PullPendingChangesResult> {

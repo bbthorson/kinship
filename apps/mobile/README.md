@@ -31,11 +31,7 @@ that it didn't change `app.json`.
   change how Kinship behaves (decision 0006).
 - `src/accounts/`: signing in, looking up accounts and pairing them with contacts. `api.ts`, `pair.ts` and
   `sources.ts` are tested without a phone; `oauth.ts` and `provider.tsx` touch it.
-- `src/spaces/`: Spaces client, broker XRPC client, push token registration (`registerDevice`/`unregisterDevice`),
-  and background wake sync (`listChanges`/`ackChanges`). `broker-client.ts`, `sync-engine.ts`, `push.ts`, and
-  `background-wake.ts` are tested without a phone; `push-native.ts` and `provider.tsx` wire `expo-notifications` and
-  `expo-task-manager`. EAS/FCM builds need Firebase Android credentials (`google-services.json` supplied via EAS
-  secret / FCM v1 key configured in EAS).
+- `src/spaces/`: Spaces client, shared Bouncer XRPC client (`@bbthorson/bouncer-client`), incremental Dunbar ring sync (`ring-sync.ts` → `kinship:{support,sympathy,affinity,clan}`), push token registration (`registerDevice`/`unregisterDevice`), and background wake sync (`listChanges`/`ackChanges`). `bouncer-client.ts`, `ring-sync.ts`, `sync-engine.ts`, `push.ts`, and `background-wake.ts` are tested without a phone; `push-native.ts` and `provider.tsx` wire `expo-notifications` and `expo-task-manager`. EAS/FCM builds need Firebase Android credentials (`google-services.json` supplied via EAS secret / FCM v1 key configured in EAS).
 - `src/messaging/`: which app Message opens. Add one in `channels.ts` (decision 0008).
 - `src/ui/welcome.tsx`: the first run (decision 0009). It shows until the `welcomed` setting is saved, and never to
   someone who already has saved people. The splash is `assets/splash.svg`; export it to `splash.png` after a change.
@@ -50,17 +46,19 @@ expects. Update them together with `expo`.
 
 ## Talking to spaces
 
-Use `@atproto/lex-space`; none of this is built yet.
+Use `@atproto/lex-space` and `@bbthorson/bouncer-client` (`https://bouncer.bbthorson.workers.dev`).
 
 - **Create** each channel and context space with `managedspace.policy`, `managingApp` =
-  `<broker DID>#kinship_broker` (decision 0003).
-- **Subscribe** to a contact's spaces: `POST /api/v1/watches` with this install's random device id, then open
+  `did:web:bouncer.bbthorson.workers.dev#bouncer` (decision 0003).
+- **Subscribe** to a contact's spaces: `bouncer.watchSpaces` with this install's random device id, then open
   each space with the returned endpoint and token as its `notifyRegistrationProvider` (decision 0002).
-- **Update** on a push or on app open: `GET /api/v1/changes`, pull each space, then
-  `POST /api/v1/changes/ack` with the items exactly as listed.
-- **Revoke** with `POST /api/v1/revocations`. No PDS call is needed. The other person can keep reading for
+- **Update** on a push or on app open: `bouncer.listChanges`, pull each space, then
+  `bouncer.ackChanges` with the items exactly as listed.
+- **Sync rings** incrementally via `bouncer.syncList` for `kinship:support`, `kinship:sympathy`,
+  `kinship:affinity`, and `kinship:clan` (dormant and unlinked contacts are excluded).
+- **Revoke** with `bouncer.revoke`. No PDS call is needed. The other person can keep reading for
   about 10 minutes, so don't say "immediately".
-- **List who has access** with `GET /api/v1/allowlist` (optional `space` / `did` filter, paginated in
+- **List who has access** with `bouncer.listAllowlist` (optional `space` / `did` filter, paginated in
   pages of up to 100 via `cursor`) for a "who can see this" screen and migrating a space to `memberspace`.
 - **`SpaceNotFound`** on a contact's space means it was revoked or deleted: stop updating that contact.
 

@@ -1,3 +1,4 @@
+import { PutSpacePolicySchema, type PutSpacePolicy } from '@bbthorson/bouncer-shared';
 import { z } from 'zod';
 import { DidSchema } from './invite';
 import { WatchableSpaceRefSchema } from './space-ref';
@@ -18,74 +19,100 @@ export const RING_RANK: Record<AccessRing, number> = {
   clan: 3,
 };
 
-export const PairSpacePolicySchema = z.object({
-  kind: z.literal('pair'),
-  spaceRef: WatchableSpaceRefSchema,
-  peerDid: DidSchema,
-  allowWrite: z.boolean().default(false),
-});
+/** Bouncer `did_lists` namespace owned by Kinship (single-colon `<namespace>:<name>` keys). */
+export const KINSHIP_LIST_NAMESPACE = 'kinship' as const;
 
-export const RingSpacePolicySchema = z.object({
-  kind: z.literal('ring'),
-  spaceRef: WatchableSpaceRefSchema,
-  maxRing: AccessRingSchema,
-  allowWrite: z.boolean().default(false),
-});
+export const RING_LIST_KEY: Record<AccessRing, string> = {
+  support: `${KINSHIP_LIST_NAMESPACE}:support`,
+  sympathy: `${KINSHIP_LIST_NAMESPACE}:sympathy`,
+  affinity: `${KINSHIP_LIST_NAMESPACE}:affinity`,
+  clan: `${KINSHIP_LIST_NAMESPACE}:clan`,
+};
 
-export const SpacePolicySchema = z.discriminatedUnion('kind', [PairSpacePolicySchema, RingSpacePolicySchema]);
-export type SpacePolicy = z.infer<typeof SpacePolicySchema>;
-
-export const StoredSpacePolicySchema = z.discriminatedUnion('kind', [
-  PairSpacePolicySchema.extend({ ownerDid: DidSchema, updatedAt: z.number().int().nonnegative() }),
-  RingSpacePolicySchema.extend({ ownerDid: DidSchema, updatedAt: z.number().int().nonnegative() }),
-]);
-export type StoredSpacePolicy = z.infer<typeof StoredSpacePolicySchema>;
-
-export const PutSpacePolicySchema = SpacePolicySchema;
-export type PutSpacePolicy = z.infer<typeof PutSpacePolicySchema>;
-
-export const DeleteSpacePolicySchema = z.object({
-  spaceRef: WatchableSpaceRefSchema,
-});
-export type DeleteSpacePolicy = z.infer<typeof DeleteSpacePolicySchema>;
-
-export const ListSpacePoliciesResponseSchema = z.object({
-  items: z.array(StoredSpacePolicySchema),
-});
-export type ListSpacePoliciesResponse = z.infer<typeof ListSpacePoliciesResponseSchema>;
-
-export const MAX_RING_MEMBERS = 500;
-
-export const RingMemberSchema = z.object({
-  did: DidSchema,
-  ring: AccessRingSchema,
-});
-export type RingMember = z.infer<typeof RingMemberSchema>;
-
-export const SyncRingMembersSchema = z.object({
-  members: z
-    .array(RingMemberSchema)
-    .max(MAX_RING_MEMBERS)
-    .refine((members) => new Set(members.map((m) => m.did)).size === members.length, 'duplicate member DID'),
-});
-export type SyncRingMembers = z.infer<typeof SyncRingMembersSchema>;
-
-/**
- * Pure policy evaluator for `com.atproto.managedspace.checkAccess`.
- * Kept self-contained so it can move cleanly into a shared worker/service later.
- */
-export function evaluateSpacePolicy(
-  policy: SpacePolicy,
-  requesterDid: string,
-  memberRing?: AccessRing | null,
-): { read: boolean; write: boolean } {
-  if (policy.kind === 'pair') {
-    return requesterDid === policy.peerDid
-      ? { read: true, write: policy.allowWrite }
-      : { read: false, write: false };
-  }
-  if (memberRing != null && RING_RANK[memberRing] <= RING_RANK[policy.maxRing]) {
-    return { read: true, write: policy.allowWrite };
-  }
-  return { read: false, write: false };
+export function ringListKey(ring: AccessRing): string {
+  return RING_LIST_KEY[ring];
 }
+
+/** Returns the Bouncer `did_lists` keys covering `maxRing` and every closer ring. */
+export function listKeysForMaxRing(maxRing: AccessRing): string[] {
+  return ACCESS_RINGS.filter((r) => RING_RANK[r] <= RING_RANK[maxRing]).map(ringListKey);
+}
+
+/** Kinship-level policy input that enforces vault-space exclusion before mapping to Bouncer. */
+export const KinshipSpacePolicyInputSchema = z.discriminatedUnion('kind', [
+  z.object({
+    kind: z.literal('pair'),
+    spaceRef: WatchableSpaceRefSchema,
+    peerDid: DidSchema,
+    allowWrite: z.boolean().default(false),
+  }),
+  z.object({
+    kind: z.literal('ring'),
+    spaceRef: WatchableSpaceRefSchema,
+    maxRing: AccessRingSchema,
+    allowWrite: z.boolean().default(false),
+  }),
+]);
+export type KinshipSpacePolicyInput = z.input<typeof KinshipSpacePolicyInputSchema>;
+
+/** Validates a Kinship policy (rejecting vault spaces) and maps `ring` to Bouncer `list` policy. */
+export function toBouncerSpacePolicy(input: KinshipSpacePolicyInput): PutSpacePolicy {
+  const parsed = KinshipSpacePolicyInputSchema.parse(input);
+  if (parsed.kind === 'pair') {
+    return PutSpacePolicySchema.parse(parsed);
+  }
+  return PutSpacePolicySchema.parse({
+    kind: 'list',
+    spaceRef: parsed.spaceRef,
+    listKeys: listKeysForMaxRing(parsed.maxRing),
+    allowWrite: parsed.allowWrite,
+  });
+}
+
+export {
+  AllowlistSpacePolicySchema,
+  CheckListMembershipResponseSchema,
+  CheckListMembershipSchema,
+  DeleteListResponseSchema,
+  DeleteListSchema,
+  DeleteSpacePolicyResponseSchema,
+  DeleteSpacePolicySchema,
+  DidListSummarySchema,
+  evaluateSpacePolicy,
+  LIST_KEY_RE,
+  ListDidListsQuerySchema,
+  ListDidListsResponseSchema,
+  ListKeySchema,
+  ListSpacePoliciesResponseSchema,
+  ListSpacePolicySchema,
+  MAX_LIST_MEMBERS,
+  MAX_POLICY_LISTS,
+  NAMESPACE_RE,
+  NamespaceSchema,
+  PairSpacePolicySchema,
+  parseListKey,
+  PutSpacePolicyResponseSchema,
+  PutSpacePolicySchema,
+  SpacePolicySchema,
+  StoredSpacePolicySchema,
+  SyncListResponseSchema,
+  SyncListSchema,
+  type CheckListMembership,
+  type CheckListMembershipResponse,
+  type DeleteList,
+  type DeleteListResponse,
+  type DeleteSpacePolicy,
+  type DeleteSpacePolicyResponse,
+  type DidListSummary,
+  type ListDidListsQuery,
+  type ListDidListsResponse,
+  type ListKey,
+  type ListSpacePoliciesResponse,
+  type ParsedListKey,
+  type PutSpacePolicy,
+  type PutSpacePolicyResponse,
+  type SpacePolicy,
+  type StoredSpacePolicy,
+  type SyncList,
+  type SyncListResponse,
+} from '@bbthorson/bouncer-shared';

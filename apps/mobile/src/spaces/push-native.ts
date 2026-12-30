@@ -13,12 +13,8 @@ import {
   handleBackgroundPush,
   shouldPresentNotification,
 } from './background-wake';
-import {
-  createDirectBrokerTransport,
-  createProxyBrokerTransport,
-  KinshipBrokerClient,
-} from './broker-client';
-import { DEFAULT_BROKER_SERVICE_REF, DEFAULT_BROKER_URL } from './config';
+import { createBouncerClient, type BouncerClient } from './bouncer-client';
+import { resolveBouncerConfig } from './config';
 import {
   createExpoPushTokenSource,
   type PushRegistrationRecord,
@@ -26,10 +22,12 @@ import {
   type PushRegistrationStore,
   type PushTokenSource,
 } from './push';
+import { type RingSyncState, RingSyncStateSchema, type RingSyncStore } from './ring-sync';
 import { createSpaceSync, type PullPendingChangesResult } from './sync-engine';
 
 const DEVICE_ID_KEY = 'kinship-device-id';
 const PUSH_REG_KEY = 'kinship-push-registration';
+const RING_SYNC_KEY = 'kinship-ring-sync-state';
 // Matches apps/mobile/src/accounts/provider.tsx.
 const ACCOUNT_KEY = 'account';
 
@@ -74,6 +72,27 @@ export function createSecurePushRegistrationStore(): PushRegistrationStore {
   };
 }
 
+export function createSecureRingSyncStore(): RingSyncStore {
+  return {
+    async read(): Promise<RingSyncState | null> {
+      try {
+        const raw = await SecureStore.getItemAsync(RING_SYNC_KEY);
+        if (!raw) return null;
+        const parsed = RingSyncStateSchema.safeParse(JSON.parse(raw));
+        return parsed.success ? parsed.data : null;
+      } catch {
+        return null;
+      }
+    },
+    async write(state: RingSyncState): Promise<void> {
+      await SecureStore.setItemAsync(RING_SYNC_KEY, JSON.stringify(RingSyncStateSchema.parse(state)));
+    },
+    async clear(): Promise<void> {
+      await SecureStore.deleteItemAsync(RING_SYNC_KEY);
+    },
+  };
+}
+
 export function resolveEasProjectId(): string | undefined {
   const fromEasConfig = ProjectIdSchema.safeParse(Constants.easConfig?.projectId);
   if (fromEasConfig.success) return fromEasConfig.data;
@@ -109,15 +128,12 @@ export function createNativeExpoPushTokenSource(opts?: {
   );
 }
 
-export function createDefaultBrokerClient(agent: AccountAgent): KinshipBrokerClient {
-  return new KinshipBrokerClient({
-    transport: createProxyBrokerTransport(agent, DEFAULT_BROKER_SERVICE_REF),
-    directTransport: createDirectBrokerTransport(agent, DEFAULT_BROKER_URL, DEFAULT_BROKER_SERVICE_REF),
-  });
+export function createDefaultBouncerClient(agent: AccountAgent): BouncerClient {
+  return createBouncerClient(agent);
 }
 
 export function createDefaultSpaceSync() {
-  return createSpaceSync({ brokerServiceRef: DEFAULT_BROKER_SERVICE_REF });
+  return createSpaceSync({ bouncerServiceRef: resolveBouncerConfig().serviceRef });
 }
 
 async function loadHeadlessSession(): Promise<{ did: string; agent: AccountAgent; deviceId: string } | null> {
@@ -168,7 +184,7 @@ if (!TaskManager.isTaskDefined(BACKGROUND_PUSH_TASK)) {
         { data, error },
         {
           getSession: loadHeadlessSession,
-          createBroker: createDefaultBrokerClient,
+          createBouncer: createDefaultBouncerClient,
           pullPendingChanges: (agent, broker, deviceId, opts) => {
             latestBackgroundSync = () => defaultSpaceSync.pullPendingChanges(agent, broker, deviceId, opts);
             return backgroundSyncRunner.trigger();

@@ -6,7 +6,7 @@ import {
   PushTokenSchema,
 } from '@kinship/core';
 import { z } from 'zod';
-import type { KinshipBrokerClient } from './broker-client';
+import type { BouncerClient } from './bouncer-client';
 
 /**
  * Pluggable token source so `expo-notifications` can be wired with EAS/FCM
@@ -116,7 +116,7 @@ export function createExpoPushTokenSource(
  * or `null` if no token is available).
  */
 export async function syncDevicePushToken(
-  broker: KinshipBrokerClient,
+  broker: BouncerClient,
   deviceId: string,
   source: PushTokenSource,
   lastRegisteredToken?: string | null,
@@ -133,7 +133,7 @@ export async function syncDevicePushToken(
 }
 
 /** Removes this device's push token from the broker (e.g. on sign-out). */
-export async function clearDevicePushToken(broker: KinshipBrokerClient, deviceId: string): Promise<void> {
+export async function clearDevicePushToken(broker: BouncerClient, deviceId: string): Promise<void> {
   await broker.unregisterDevice({ deviceId });
 }
 
@@ -149,7 +149,7 @@ export interface PushRegistrationManagerDeps {
 export function createPushRegistrationManager(deps: PushRegistrationManagerDeps) {
   return {
     async register(
-      broker: KinshipBrokerClient,
+      broker: BouncerClient,
       did: string,
       deviceId: string,
     ): Promise<PushRegistrationRecord | null> {
@@ -185,7 +185,7 @@ export function createPushRegistrationManager(deps: PushRegistrationManagerDeps)
     },
 
     async unregister(
-      broker: KinshipBrokerClient,
+      broker: BouncerClient,
       deviceId: string,
       opts: { bestEffort?: boolean } = {},
     ): Promise<boolean> {
