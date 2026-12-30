@@ -1,23 +1,59 @@
+import { BOUNCER_SERVICE_ID } from '@bbthorson/bouncer-shared';
+
 /**
- * Default broker endpoints for Milestone 0 development (working name `kinship.app`).
- * Permanent domain / lexicon publishing waits on docs/open-questions.md § Naming.
+ * Shared Bouncer endpoints (https://bouncer.bbthorson.workers.dev).
+ * Override at build time via `EXPO_PUBLIC_BOUNCER_URL`,
+ * `EXPO_PUBLIC_BOUNCER_DID`, and `EXPO_PUBLIC_BOUNCER_SERVICE_ID`.
  *
  * Future OAuth scopes required in `apps/site/src/oauth-client-metadata.json` once
- * broker + site deploy together (ADR 0007 — do NOT mutate metadata prematurely):
+ * the site deploys coordinated with the mobile release (ADR 0007 — do NOT mutate
+ * metadata prematurely):
  * - Spaces read/write for `app.kinship.space.channel` and `app.kinship.space.context`
- * - `rpc:app.kinship.broker.createInvite?aud=did:web:kinship.app%23kinship_broker`
- * - `rpc:app.kinship.broker.redeemInvite?aud=did:web:kinship.app%23kinship_broker`
- * - `rpc:app.kinship.broker.listRequests?aud=did:web:kinship.app%23kinship_broker`
- * - `rpc:app.kinship.broker.decideRequest?aud=did:web:kinship.app%23kinship_broker`
- * - `rpc:app.kinship.broker.revoke?aud=did:web:kinship.app%23kinship_broker`
- * - `rpc:app.kinship.broker.listAllowlist?aud=did:web:kinship.app%23kinship_broker`
- * - `rpc:app.kinship.broker.watchSpaces?aud=did:web:kinship.app%23kinship_broker`
- * - `rpc:app.kinship.broker.listChanges?aud=did:web:kinship.app%23kinship_broker`
- * - `rpc:app.kinship.broker.ackChanges?aud=did:web:kinship.app%23kinship_broker`
- * - `rpc:app.kinship.broker.registerDevice?aud=did:web:kinship.app%23kinship_broker`
- * - `rpc:app.kinship.broker.unregisterDevice?aud=did:web:kinship.app%23kinship_broker`
+ * - `rpc:org.phonicfactory.bouncer.createInvite?aud=did:web:bouncer.bbthorson.workers.dev%23bouncer`
+ * - `rpc:org.phonicfactory.bouncer.redeemInvite?aud=did:web:bouncer.bbthorson.workers.dev%23bouncer`
+ * - `rpc:org.phonicfactory.bouncer.listRequests?aud=did:web:bouncer.bbthorson.workers.dev%23bouncer`
+ * - `rpc:org.phonicfactory.bouncer.decideRequest?aud=did:web:bouncer.bbthorson.workers.dev%23bouncer`
+ * - `rpc:org.phonicfactory.bouncer.revoke?aud=did:web:bouncer.bbthorson.workers.dev%23bouncer`
+ * - `rpc:org.phonicfactory.bouncer.listAllowlist?aud=did:web:bouncer.bbthorson.workers.dev%23bouncer`
+ * - `rpc:org.phonicfactory.bouncer.watchSpaces?aud=did:web:bouncer.bbthorson.workers.dev%23bouncer`
+ * - `rpc:org.phonicfactory.bouncer.unwatchSpaces?aud=did:web:bouncer.bbthorson.workers.dev%23bouncer`
+ * - `rpc:org.phonicfactory.bouncer.listChanges?aud=did:web:bouncer.bbthorson.workers.dev%23bouncer`
+ * - `rpc:org.phonicfactory.bouncer.ackChanges?aud=did:web:bouncer.bbthorson.workers.dev%23bouncer`
+ * - `rpc:org.phonicfactory.bouncer.registerDevice?aud=did:web:bouncer.bbthorson.workers.dev%23bouncer`
+ * - `rpc:org.phonicfactory.bouncer.unregisterDevice?aud=did:web:bouncer.bbthorson.workers.dev%23bouncer`
+ * - `rpc:org.phonicfactory.bouncer.putSpacePolicy?aud=did:web:bouncer.bbthorson.workers.dev%23bouncer`
+ * - `rpc:org.phonicfactory.bouncer.deleteSpacePolicy?aud=did:web:bouncer.bbthorson.workers.dev%23bouncer`
+ * - `rpc:org.phonicfactory.bouncer.listSpacePolicies?aud=did:web:bouncer.bbthorson.workers.dev%23bouncer`
+ * - `rpc:org.phonicfactory.bouncer.syncList?aud=did:web:bouncer.bbthorson.workers.dev%23bouncer`
+ * - `rpc:org.phonicfactory.bouncer.deleteList?aud=did:web:bouncer.bbthorson.workers.dev%23bouncer`
+ * - `rpc:org.phonicfactory.bouncer.listDidLists?aud=did:web:bouncer.bbthorson.workers.dev%23bouncer`
  */
-export const DEFAULT_BROKER_DID = 'did:web:kinship.app';
-export const DEFAULT_BROKER_SERVICE_ID = 'kinship_broker';
-export const DEFAULT_BROKER_SERVICE_REF = `${DEFAULT_BROKER_DID}#${DEFAULT_BROKER_SERVICE_ID}`;
-export const DEFAULT_BROKER_URL = 'https://kinship.app';
+export const DEFAULT_BOUNCER_DID = 'did:web:bouncer.bbthorson.workers.dev';
+export const DEFAULT_BOUNCER_SERVICE_ID = BOUNCER_SERVICE_ID;
+export const DEFAULT_BOUNCER_SERVICE_REF = `${DEFAULT_BOUNCER_DID}#${DEFAULT_BOUNCER_SERVICE_ID}`;
+export const DEFAULT_BOUNCER_URL = 'https://bouncer.bbthorson.workers.dev';
+
+export interface BouncerConfig {
+  url: string;
+  did: string;
+  serviceId: string;
+  serviceRef: string;
+}
+
+function nonEmpty(value: string | undefined): string | undefined {
+  const trimmed = value?.trim();
+  return trimmed ? trimmed : undefined;
+}
+
+/** Resolves Bouncer endpoint configuration from `EXPO_PUBLIC_BOUNCER_*` env vars or defaults. */
+export function resolveBouncerConfig(env: Record<string, string | undefined> = process.env): BouncerConfig {
+  const url = (nonEmpty(env.EXPO_PUBLIC_BOUNCER_URL) ?? DEFAULT_BOUNCER_URL).replace(/\/+$/, '');
+  const did = nonEmpty(env.EXPO_PUBLIC_BOUNCER_DID) ?? DEFAULT_BOUNCER_DID;
+  const serviceId = nonEmpty(env.EXPO_PUBLIC_BOUNCER_SERVICE_ID) ?? DEFAULT_BOUNCER_SERVICE_ID;
+  return {
+    url,
+    did,
+    serviceId,
+    serviceRef: `${did}#${serviceId}`,
+  };
+}

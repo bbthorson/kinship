@@ -2,13 +2,13 @@ import type { AccountAgent } from '@atproto/lex-client';
 import type { NotifyRegistrationProvider, Spaces } from '@atproto/lex-space';
 import { type Bundle, NSID, type SpaceChange } from '@kinship/core';
 import { describe, expect, it, vi } from 'vitest';
-import { BrokerError, type KinshipBrokerClient } from './broker-client';
+import { type BouncerClient, BouncerError } from './bouncer-client';
 import { clearDevicePushToken, syncDevicePushToken } from './push';
 import { createSpaceSync } from './sync-engine';
 
 const ALICE = 'did:plc:alice';
 const BOB = 'did:plc:bob';
-const BROKER_REF = 'did:web:kinship.test#kinship_broker';
+const BOUNCER_REF = 'did:web:bouncer.test#bouncer';
 const CELL = `at:space/${ALICE}/app.kinship.space.channel/3kcell`;
 const EMAIL = `at:space/${ALICE}/app.kinship.space.channel/3kemail`;
 const RUGBY = `at:space/${ALICE}/app.kinship.space.context/3krugby`;
@@ -92,14 +92,14 @@ describe('createSpaceSync', () => {
 
   it('creates and updates managed channel and context spaces without undefined keys', async () => {
     const fake = makeFakeSpaces({});
-    const sync = createSpaceSync({ brokerServiceRef: BROKER_REF, spaces: fake.spaces });
+    const sync = createSpaceSync({ bouncerServiceRef: BOUNCER_REF, spaces: fake.spaces });
     const alice = makeAgent(ALICE);
 
     const c = await sync.createChannelSpace(alice, { ...cellRecord, label: undefined });
     expect(c.spaceRef).toBe(CELL);
     expect(fake.createdPolicies[0]).toEqual({
       $type: 'com.atproto.managedspace.policy',
-      managingApp: BROKER_REF,
+      managingApp: BOUNCER_REF,
     });
     expect('label' in (fake.putCalls[0]?.record ?? {})).toBe(false);
 
@@ -113,14 +113,14 @@ describe('createSpaceSync', () => {
 
   it('revokes only unreferenced spaces via Grant Ledger and paginates listAllAllowlist', async () => {
     const fake = makeFakeSpaces({});
-    const sync = createSpaceSync({ brokerServiceRef: BROKER_REF, spaces: fake.spaces });
+    const sync = createSpaceSync({ bouncerServiceRef: BOUNCER_REF, spaces: fake.spaces });
     const revoke = vi.fn(async () => ({ revoked: [RUGBY] }));
     const listAllowlist = vi
       .fn()
       .mockResolvedValueOnce({ items: [{ spaceRef: CELL, did: BOB, grantedAt: 1 }], nextCursor: 'c1' })
       .mockResolvedValueOnce({ items: [{ spaceRef: RUGBY, did: BOB, grantedAt: 2 }], nextCursor: null });
 
-    const broker = { revoke, listAllowlist } as unknown as KinshipBrokerClient;
+    const broker = { revoke, listAllowlist } as unknown as BouncerClient;
     const bundles = new Map<string, Bundle>([
       ['rugby', { id: 'rugby', spaceRefs: [CELL, RUGBY] }],
       ['friends', { id: 'friends', spaceRefs: [CELL] }],
@@ -159,17 +159,17 @@ describe('createSpaceSync', () => {
       [CELL]: { cid: 'c1', value: cellRecord },
       [RUGBY]: { cid: 'c2', value: rugbyRecord },
     });
-    const sync = createSpaceSync({ brokerServiceRef: BROKER_REF, spaces: fake.spaces });
+    const sync = createSpaceSync({ bouncerServiceRef: BOUNCER_REF, spaces: fake.spaces });
     const broker = {
       redeemInvite: vi.fn(async () => ({ status: 'granted' as const, issuerDid: ALICE, spaceRefs: [CELL, RUGBY] })),
       watchSpaces: vi.fn(async () => ({
-        endpoint: 'https://kinship.test',
+        endpoint: 'https://bouncer.test',
         items: [
           { spaceRef: CELL, token: 't1' },
           { spaceRef: RUGBY, token: 't2' },
         ],
       })),
-    } as unknown as KinshipBrokerClient;
+    } as unknown as BouncerClient;
 
     const result = await sync.redeemAndWatch(makeAgent(BOB), broker, PHONE, 'inv-tok');
     expect(result.status).toBe('granted');
@@ -196,10 +196,10 @@ describe('createSpaceSync', () => {
     const ackChanges = vi.fn(async () => ({ acked: 2 }));
     const watchSpaces = vi.fn(async (input: { spaceRefs: string[] }) => {
       if (input.spaceRefs.includes(RUGBY)) {
-        throw new BrokerError(403, 'NotAllowed', 'no access to one of these spaces');
+        throw new BouncerError(403, 'NotAllowed', 'no access to one of these spaces');
       }
       return {
-        endpoint: 'https://kinship.test',
+        endpoint: 'https://bouncer.test',
         items: input.spaceRefs.map((ref) => ({ spaceRef: ref, token: `tok-${ref}` })),
       };
     });
@@ -207,9 +207,9 @@ describe('createSpaceSync', () => {
       listChanges: vi.fn(async () => ({ items: changes })),
       watchSpaces,
       ackChanges,
-    } as unknown as KinshipBrokerClient;
+    } as unknown as BouncerClient;
 
-    const sync = createSpaceSync({ brokerServiceRef: BROKER_REF, spaces: fake.spaces });
+    const sync = createSpaceSync({ bouncerServiceRef: BOUNCER_REF, spaces: fake.spaces });
     const res = await sync.pullPendingChanges(makeAgent(BOB), broker, PHONE);
 
     expect(res.updated.map((u) => u.spaceRef)).toEqual([CELL]);
@@ -228,7 +228,7 @@ describe('createSpaceSync', () => {
   it('syncs and clears device push tokens only when changed', async () => {
     const registerDevice = vi.fn(async () => ({ registered: true as const }));
     const unregisterDevice = vi.fn(async () => ({ unregistered: true as const }));
-    const broker = { registerDevice, unregisterDevice } as unknown as KinshipBrokerClient;
+    const broker = { registerDevice, unregisterDevice } as unknown as BouncerClient;
 
     expect(await syncDevicePushToken(broker, PHONE, async () => null)).toBeNull();
     expect(registerDevice).not.toHaveBeenCalled();
@@ -261,10 +261,10 @@ describe('createSpaceSync', () => {
         ],
       })),
       ackChanges,
-    } as unknown as KinshipBrokerClient;
+    } as unknown as BouncerClient;
 
     let seq = 0;
-    const sync = createSpaceSync({ brokerServiceRef: BROKER_REF, spaces: fake.spaces });
+    const sync = createSpaceSync({ bouncerServiceRef: BOUNCER_REF, spaces: fake.spaces });
     const res = await sync.pullPendingChanges(makeAgent(BOB), broker, PHONE, {
       externalBindings: new Map([[conv, { spaceRef: conv, contactId: 'contact-alice' }]]),
       makeTid: () => `tid-${++seq}`,
@@ -302,7 +302,7 @@ describe('createSpaceSync', () => {
     const fake = makeFakeSpaces({});
     const unwatchSpaces = vi.fn(async (input: { spaceRefs: string[] }) => ({ unwatched: input.spaceRefs }));
     const watchSpaces = vi.fn(async (input: { spaceRefs: string[] }) => ({
-      endpoint: 'https://kinship.test',
+      endpoint: 'https://bouncer.test',
       items: input.spaceRefs.map((ref) => ({ spaceRef: ref, token: `tok-${ref}` })),
     }));
     const ackChanges = vi.fn(async () => ({ acked: 2 }));
@@ -316,9 +316,9 @@ describe('createSpaceSync', () => {
       watchSpaces,
       unwatchSpaces,
       ackChanges,
-    } as unknown as KinshipBrokerClient;
+    } as unknown as BouncerClient;
 
-    const sync = createSpaceSync({ brokerServiceRef: BROKER_REF, spaces: fake.spaces });
+    const sync = createSpaceSync({ bouncerServiceRef: BOUNCER_REF, spaces: fake.spaces });
     const res = await sync.pullPendingChanges(makeAgent(BOB), broker, PHONE, {
       externalBindings: new Map([[revokedConv, { spaceRef: revokedConv, contactId: 'contact-alice' }]]),
       renewExternalWatch: async () => {
@@ -340,16 +340,16 @@ describe('createSpaceSync', () => {
     const registerWithPds = vi.fn(async () => {});
     const broker = {
       watchSpaces: vi.fn(async () => ({
-        endpoint: 'https://kinship.test',
+        endpoint: 'https://bouncer.test',
         items: [{ spaceRef: conv, token: 'tok-1' }],
       })),
       unwatchSpaces: vi.fn(async () => ({ unwatched: [conv] })),
-    } as unknown as KinshipBrokerClient;
+    } as unknown as BouncerClient;
 
-    const sync = createSpaceSync({ brokerServiceRef: BROKER_REF, spaces: fake.spaces });
+    const sync = createSpaceSync({ bouncerServiceRef: BOUNCER_REF, spaces: fake.spaces });
     const watches = await sync.watchExternalSpaces(broker, PHONE, [conv], registerWithPds);
-    expect(watches.get(conv)).toEqual({ endpoint: 'https://kinship.test', token: 'tok-1' });
-    expect(registerWithPds).toHaveBeenCalledWith(conv, { endpoint: 'https://kinship.test', token: 'tok-1' });
+    expect(watches.get(conv)).toEqual({ endpoint: 'https://bouncer.test', token: 'tok-1' });
+    expect(registerWithPds).toHaveBeenCalledWith(conv, { endpoint: 'https://bouncer.test', token: 'tok-1' });
     expect(await sync.unwatchExternalSpaces(broker, PHONE, [conv])).toEqual([conv]);
   });
 });

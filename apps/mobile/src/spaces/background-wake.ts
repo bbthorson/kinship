@@ -1,7 +1,7 @@
 import type { AccountAgent } from '@atproto/lex-client';
 import { type PushPayload, PushPayloadSchema } from '@kinship/core';
 import { z } from 'zod';
-import type { KinshipBrokerClient } from './broker-client';
+import type { BouncerClient } from './bouncer-client';
 import type { PullPendingChangesOptions, PullPendingChangesResult } from './sync-engine';
 
 export const BACKGROUND_PUSH_TASK = 'kinship.spaces.background-push';
@@ -112,10 +112,10 @@ export type ChangePushPayload = Extract<PushPayload, { kind: 'change' }>;
 
 export interface BackgroundWakeDeps {
   getSession: () => Promise<{ did: string; agent: AccountAgent; deviceId: string } | null>;
-  createBroker: (agent: AccountAgent) => KinshipBrokerClient;
+  createBouncer: (agent: AccountAgent) => BouncerClient;
   pullPendingChanges: (
     agent: AccountAgent,
-    broker: KinshipBrokerClient,
+    bouncer: BouncerClient,
     deviceId: string,
     opts?: PullPendingChangesOptions,
   ) => Promise<PullPendingChangesResult>;
@@ -161,9 +161,9 @@ export async function handleBackgroundPush(
     return { status: 'skipped', reason: 'signed_out' };
   }
 
-  const broker = deps.createBroker(session.agent);
+  const bouncer = deps.createBouncer(session.agent);
   const pullOpts = await deps.getPullOptions?.(session.did);
-  const result = await deps.pullPendingChanges(session.agent, broker, session.deviceId, pullOpts);
+  const result = await deps.pullPendingChanges(session.agent, bouncer, session.deviceId, pullOpts);
   await deps.onChanges?.(result, {
     did: session.did,
     deviceId: session.deviceId,

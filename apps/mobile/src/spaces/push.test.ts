@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import type { KinshipBrokerClient } from './broker-client';
+import type { BouncerClient } from './bouncer-client';
 import {
   createExpoPushTokenSource,
   createPushRegistrationManager,
@@ -145,7 +145,7 @@ describe('createPushRegistrationManager', () => {
     const store = makeMemoryStore();
     const source = vi.fn(async () => ({ platform: 'android' as const, pushToken: 'ExponentPushToken[1]' }));
     const registerDevice = vi.fn(async () => ({ registered: true as const }));
-    const broker = { registerDevice } as unknown as KinshipBrokerClient;
+    const broker = { registerDevice } as unknown as BouncerClient;
     const manager = createPushRegistrationManager({ store, source });
 
     const first = await manager.register(broker, ALICE, PHONE);
@@ -177,7 +177,7 @@ describe('createPushRegistrationManager', () => {
     });
     const source = vi.fn(async () => ({ platform: 'android' as const, pushToken: 'ExponentPushToken[new]' }));
     const registerDevice = vi.fn(async () => ({ registered: true as const }));
-    const broker = { registerDevice } as unknown as KinshipBrokerClient;
+    const broker = { registerDevice } as unknown as BouncerClient;
     const manager = createPushRegistrationManager({ store, source });
 
     const updated = await manager.register(broker, ALICE, PHONE);
@@ -199,7 +199,7 @@ describe('createPushRegistrationManager', () => {
     });
     const source = vi.fn(async () => ({ platform: 'android' as const, pushToken: 'ExponentPushToken[same]' }));
     const registerDevice = vi.fn(async () => ({ registered: true as const }));
-    const broker = { registerDevice } as unknown as KinshipBrokerClient;
+    const broker = { registerDevice } as unknown as BouncerClient;
     const manager = createPushRegistrationManager({ store, source });
 
     await manager.register(broker, BOB, PHONE);
@@ -219,7 +219,7 @@ describe('createPushRegistrationManager', () => {
       pushToken: 'ExponentPushToken[1]',
     });
     const unregisterDevice = vi.fn(async () => ({ unregistered: true as const }));
-    const broker = { unregisterDevice } as unknown as KinshipBrokerClient;
+    const broker = { unregisterDevice } as unknown as BouncerClient;
     const manager = createPushRegistrationManager({
       store,
       source: async () => null,

@@ -8,12 +8,12 @@ import {
   handleBackgroundPush,
   shouldPresentNotification,
 } from './background-wake';
-import type { KinshipBrokerClient } from './broker-client';
+import type { BouncerClient } from './bouncer-client';
 import { createSpaceSync, type PullPendingChangesResult } from './sync-engine';
 
 const ALICE = 'did:plc:alice';
 const BOB = 'did:plc:bob';
-const BROKER_REF = 'did:web:kinship.test#kinship_broker';
+const BOUNCER_REF = 'did:web:bouncer.test#bouncer';
 const CELL = `at:space/${ALICE}/app.kinship.space.channel/3kcell`;
 const RUGBY = `at:space/${ALICE}/app.kinship.space.context/3krugby`;
 const VAULT = `at:space/${ALICE}/app.kinship.space.vault/self`;
@@ -136,22 +136,22 @@ describe('handleBackgroundPush', () => {
         })),
       })),
     } as unknown as Spaces;
-    const sync = createSpaceSync({ brokerServiceRef: BROKER_REF, spaces: fakeSpaces });
+    const sync = createSpaceSync({ bouncerServiceRef: BOUNCER_REF, spaces: fakeSpaces });
 
     const listChanges = vi.fn(async () => ({ items: [{ spaceRef: CELL, changedAt: 100 }] }));
     const watchSpaces = vi.fn(async () => ({
-      endpoint: 'https://kinship.test',
+      endpoint: 'https://bouncer.test',
       items: [{ spaceRef: CELL, token: 'tok-1' }],
     }));
     const ackChanges = vi.fn(async () => ({ acked: 1 }));
-    const broker = { listChanges, watchSpaces, ackChanges } as unknown as KinshipBrokerClient;
+    const broker = { listChanges, watchSpaces, ackChanges } as unknown as BouncerClient;
     const onChanges = vi.fn();
 
     const outcome = await handleBackgroundPush(
       { data: { data: { kind: 'change', spaceRef: CELL } } },
       {
         getSession: async () => ({ did: BOB, agent: makeAgent(BOB), deviceId: PHONE }),
-        createBroker: () => broker,
+        createBouncer: () => broker,
         pullPendingChanges: sync.pullPendingChanges,
         onChanges,
       },
@@ -174,18 +174,18 @@ describe('handleBackgroundPush', () => {
 
   it('logs vitality ping and acks external space wakes without calling openSpace', async () => {
     const fakeSpaces = { openSpace: vi.fn() } as unknown as Spaces;
-    const sync = createSpaceSync({ brokerServiceRef: BROKER_REF, spaces: fakeSpaces });
+    const sync = createSpaceSync({ bouncerServiceRef: BOUNCER_REF, spaces: fakeSpaces });
     const ackChanges = vi.fn(async () => ({ acked: 1 }));
     const broker = {
       listChanges: vi.fn(async () => ({ items: [{ spaceRef: EXTERNAL, changedAt: 500_000 }] })),
       ackChanges,
-    } as unknown as KinshipBrokerClient;
+    } as unknown as BouncerClient;
 
     const outcome = await handleBackgroundPush(
       { data: { kind: 'change', spaceRef: EXTERNAL } },
       {
         getSession: async () => ({ did: BOB, agent: makeAgent(BOB), deviceId: PHONE }),
-        createBroker: () => broker,
+        createBouncer: () => broker,
         pullPendingChanges: sync.pullPendingChanges,
         getPullOptions: async () => ({
           externalBindings: new Map([[EXTERNAL, { spaceRef: EXTERNAL, contactId: 'contact-alice' }]]),
@@ -217,7 +217,7 @@ describe('handleBackgroundPush', () => {
       { data: { kind: 'pending', requesterDid: BOB, bundleId: 'rugby' } },
       {
         getSession,
-        createBroker: () => {
+        createBouncer: () => {
           throw new Error('should not build broker');
         },
         pullPendingChanges: async () => emptyResult(),
@@ -236,7 +236,7 @@ describe('handleBackgroundPush', () => {
   it('skips when signed out, ignores unrecognized payloads, and reports task errors', async () => {
     const baseDeps = {
       getSession: async () => null,
-      createBroker: () => {
+      createBouncer: () => {
         throw new Error('should not build broker');
       },
       pullPendingChanges: async () => emptyResult(),
