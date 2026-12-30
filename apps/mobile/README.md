@@ -31,6 +31,11 @@ that it didn't change `app.json`.
   change how Kinship behaves (decision 0006).
 - `src/accounts/`: signing in, looking up accounts and pairing them with contacts. `api.ts`, `pair.ts` and
   `sources.ts` are tested without a phone; `oauth.ts` and `provider.tsx` touch it.
+- `src/spaces/`: Spaces client, broker XRPC client, push token registration (`registerDevice`/`unregisterDevice`),
+  and background wake sync (`listChanges`/`ackChanges`). `broker-client.ts`, `sync-engine.ts`, `push.ts`, and
+  `background-wake.ts` are tested without a phone; `push-native.ts` and `provider.tsx` wire `expo-notifications` and
+  `expo-task-manager`. EAS/FCM builds need Firebase Android credentials (`google-services.json` supplied via EAS
+  secret / FCM v1 key configured in EAS).
 - `src/messaging/`: which app Message opens. Add one in `channels.ts` (decision 0008).
 - `src/ui/welcome.tsx`: the first run (decision 0009). It shows until the `welcomed` setting is saved, and never to
   someone who already has saved people. The splash is `assets/splash.svg`; export it to `splash.png` after a change.

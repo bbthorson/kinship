@@ -7,6 +7,8 @@ import { ContactsProvider, useContacts } from '../contacts/provider';
 import { FollowUpProvider } from '../follow-up/provider';
 import { JournalProvider, useJournal } from '../journal/provider';
 import { MessagingProvider } from '../messaging/provider';
+import '../spaces/push-native';
+import { SpacesPushProvider } from '../spaces/provider';
 import { useTheme } from '../ui/theme';
 
 const SPLASH_MAX_MS = 3000;
@@ -30,13 +32,15 @@ export default function Layout() {
     <ContactsProvider>
       <JournalProvider>
         <AccountProvider>
-          <FollowUpProvider>
-            <MessagingProvider>
-              <HideSplash />
-              <StatusBar style="auto" />
-              <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: t.background } }} />
-            </MessagingProvider>
-          </FollowUpProvider>
+          <SpacesPushProvider>
+            <FollowUpProvider>
+              <MessagingProvider>
+                <HideSplash />
+                <StatusBar style="auto" />
+                <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: t.background } }} />
+              </MessagingProvider>
+            </FollowUpProvider>
+          </SpacesPushProvider>
         </AccountProvider>
       </JournalProvider>
     </ContactsProvider>

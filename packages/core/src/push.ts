@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { DidSchema } from './invite';
-import { ShareableSpaceRefSchema } from './space-ref';
+import { WatchableSpaceRefSchema } from './space-ref';
 import { DeviceIdSchema } from './watch';
 
 /**
@@ -38,7 +38,7 @@ export type PushDevice = z.infer<typeof PushDeviceSchema>;
 export const PushPayloadSchema = z.discriminatedUnion('kind', [
   z.object({
     kind: z.literal('change'),
-    spaceRef: ShareableSpaceRefSchema,
+    spaceRef: WatchableSpaceRefSchema,
   }),
   z.object({
     kind: z.literal('redeemed'),

@@ -39,7 +39,9 @@ describe('push schemas', () => {
   });
 
   it('validates zero-PII push payloads and refuses vault space refs', () => {
+    const external = `at:space/${ALICE}/dev.antiphony.space.conversation/pair1`;
     expect(PushPayloadSchema.parse({ kind: 'change', spaceRef: CELL })).toEqual({ kind: 'change', spaceRef: CELL });
+    expect(PushPayloadSchema.parse({ kind: 'change', spaceRef: external })).toEqual({ kind: 'change', spaceRef: external });
     expect(PushPayloadSchema.safeParse({ kind: 'change', spaceRef: VAULT }).success).toBe(false);
     expect(PushPayloadSchema.parse({ kind: 'redeemed', requesterDid: BOB, bundleId: 'rugby' })).toEqual({
       kind: 'redeemed',
