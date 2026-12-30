@@ -1,5 +1,5 @@
 import type { AccountAgent } from '@atproto/lex-client';
-import { BOUNCER_METHOD } from '@bbthorson/bouncer-shared';
+import { BOUNCER_METHOD } from '@phonicfactory/bouncer-shared';
 import { describe, expect, it } from 'vitest';
 import { BouncerError, createBouncerClient } from './bouncer-client';
 import { DEFAULT_BOUNCER_SERVICE_REF, DEFAULT_BOUNCER_URL } from './config';
@@ -151,7 +151,7 @@ describe('createBouncerClient', () => {
     const redeemed = await client.redeemInvite({ token: invite.token });
     expect(redeemed).toEqual({ status: 'granted', issuerDid: ALICE, spaceRefs: [CELL] });
 
-    // Confirm invite calls used 2-hop getServiceAuth -> direct Bouncer URL with org.phonicfactory.bouncer.*
+    // Confirm invite calls used 2-hop getServiceAuth -> direct Bouncer URL with com.phonicfactory.bouncer.*
     expect(calls.slice(0, 4).map((c) => [c.channel, c.url])).toEqual([
       [
         'serviceAuth',
@@ -189,7 +189,7 @@ describe('createBouncerClient', () => {
     for (const call of proxyCalls) {
       expect(call.channel).toBe('proxy');
       expect(call.headers['atproto-proxy']).toBe(DEFAULT_BOUNCER_SERVICE_REF);
-      expect(call.url).toMatch(/^\/xrpc\/org\.phonicfactory\.bouncer\./);
+      expect(call.url).toMatch(/^\/xrpc\/com\.phonicfactory\.bouncer\./);
     }
   });
 

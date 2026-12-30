@@ -1,4 +1,4 @@
-import { PutSpacePolicySchema, type PutSpacePolicy } from '@bbthorson/bouncer-shared';
+import { PutSpacePolicySchema, type PutSpacePolicy } from '@phonicfactory/bouncer-shared';
 import { z } from 'zod';
 import { DidSchema } from './invite';
 import { WatchableSpaceRefSchema } from './space-ref';
@@ -115,4 +115,4 @@ export {
   type StoredSpacePolicy,
   type SyncList,
   type SyncListResponse,
-} from '@bbthorson/bouncer-shared';
+} from '@phonicfactory/bouncer-shared';

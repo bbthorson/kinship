@@ -8,7 +8,7 @@ import {
   type BouncerTransport,
   createDirectBouncerTransport,
   createProxyBouncerTransport,
-} from '@bbthorson/bouncer-client';
+} from '@phonicfactory/bouncer-client';
 import { resolveBouncerConfig } from './config';
 
 export {
@@ -23,7 +23,7 @@ export {
 
 /**
  * Bridges `@atproto/lex-client`'s `AccountAgent` (required `init: RequestInit`)
- * to `@bbthorson/bouncer-client`'s `AccountAgent` (optional `init?: RequestInit`).
+ * to `@phonicfactory/bouncer-client`'s `AccountAgent` (optional `init?: RequestInit`).
  */
 export function toBouncerAgent(agent: AccountAgent): BouncerAccountAgent {
   return {

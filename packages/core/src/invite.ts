@@ -50,13 +50,13 @@ export const InviteSchema = z.object({
 });
 export type Invite = z.infer<typeof InviteSchema>;
 
-/** Input body for `org.phonicfactory.bouncer.redeemInvite`. */
+/** Input body for `com.phonicfactory.bouncer.redeemInvite`. */
 export const RedeemInviteSchema = z.object({
   token: z.string().min(1).max(512),
 });
 export type RedeemInvite = z.infer<typeof RedeemInviteSchema>;
 
-/** Input body for `org.phonicfactory.bouncer.decideRequest`. */
+/** Input body for `com.phonicfactory.bouncer.decideRequest`. */
 export const DecideRequestSchema = z.object({
   id: z.string().min(1).max(128),
   decision: z.enum(['approve', 'deny']),

@@ -4,7 +4,7 @@
 interface __BaseEnv_Env {
 	WAITLIST_DB: D1Database;
 	SITE_URL: "https://kinship.voxpop.audio";
-	REPO_URL: "https://github.com/bbthorson/kinship";
+	REPO_URL: "https://github.com/phonicfactory/kinship";
 	ROBOTS_NOINDEX: "true";
 }
 declare namespace Cloudflare {

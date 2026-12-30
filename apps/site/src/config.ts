@@ -15,7 +15,7 @@ export const DEFAULT_SITE_CONFIG: SiteConfig = {
   brandName: 'Kinship',
   tagline: 'Your contacts, closer',
   siteUrl: 'https://kinship.voxpop.audio',
-  repoUrl: 'https://github.com/bbthorson/kinship',
+  repoUrl: 'https://github.com/phonicfactory/kinship',
   robotsNoIndex: true,
 };
 
