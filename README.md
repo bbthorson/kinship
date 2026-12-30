@@ -22,7 +22,7 @@ v1 engineering design spec in [`docs/groups-v1.md`](docs/groups-v1.md).
 
 ## Commands
 
-Node 22 and npm 12 (`packageManager` pins 12.2.1; npm 10 cannot install this tree).
+Node 26 and npm 12 (`packageManager` pins 12.2.3; npm 10 cannot install this tree).
 
 ```bash
 npm install
