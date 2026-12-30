@@ -11,7 +11,7 @@
   "routes": [{ "pattern": "kinship.voxpop.audio", "custom_domain": true }],
   "vars": {
     "SITE_URL": "https://kinship.voxpop.audio",
-    "REPO_URL": "https://github.com/bbthorson/kinship",
+    "REPO_URL": "https://github.com/phonicfactory/kinship",
     "ROBOTS_NOINDEX": "true"
   },
   "d1_databases": [

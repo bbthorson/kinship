@@ -66,7 +66,7 @@ describe('kinship-site', () => {
     expect(html).toContain("Hear when it's ready to try");
     expect(html).toContain("What the research doesn't settle");
     expect(html).toContain('Your contacts, closer.');
-    expect(html).toContain('https://github.com/bbthorson/kinship');
+    expect(html).toContain('https://github.com/phonicfactory/kinship');
     expect(html).toContain('href="/privacy"');
     expect(html).toContain('action="/api/waitlist"');
     for (const doi of [
