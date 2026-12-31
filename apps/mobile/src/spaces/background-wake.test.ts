@@ -145,7 +145,7 @@ describe('handleBackgroundPush', () => {
     }));
     const ackChanges = vi.fn(async () => ({ acked: 1 }));
     const broker = { listChanges, watchSpaces, ackChanges } as unknown as BouncerClient;
-    const onChanges = vi.fn();
+    const save = vi.fn(async () => {});
 
     const outcome = await handleBackgroundPush(
       { data: { data: { kind: 'change', spaceRef: CELL } } },
@@ -153,7 +153,7 @@ describe('handleBackgroundPush', () => {
         getSession: async () => ({ did: BOB, agent: makeAgent(BOB), deviceId: PHONE }),
         createBouncer: () => broker,
         pullPendingChanges: sync.pullPendingChanges,
-        onChanges,
+        getPullOptions: () => ({ save }),
       },
     );
 
@@ -165,11 +165,7 @@ describe('handleBackgroundPush', () => {
       deviceId: PHONE,
       changes: [{ spaceRef: CELL, changedAt: 100 }],
     });
-    expect(onChanges).toHaveBeenCalledWith(outcome.result, {
-      did: BOB,
-      deviceId: PHONE,
-      spaceRef: CELL,
-    });
+    expect(save).toHaveBeenCalledWith({ updated: outcome.result.updated, vitality: [], revoked: [] });
   });
 
   it('logs vitality ping and acks external space wakes without calling openSpace', async () => {
@@ -187,7 +183,8 @@ describe('handleBackgroundPush', () => {
         getSession: async () => ({ did: BOB, agent: makeAgent(BOB), deviceId: PHONE }),
         createBouncer: () => broker,
         pullPendingChanges: sync.pullPendingChanges,
-        getPullOptions: async () => ({
+        getPullOptions: () => ({
+          save: async () => {},
           externalBindings: new Map([[EXTERNAL, { spaceRef: EXTERNAL, contactId: 'contact-alice' }]]),
           makeTid: () => 'tid-1',
         }),
@@ -221,6 +218,7 @@ describe('handleBackgroundPush', () => {
           throw new Error('should not build broker');
         },
         pullPendingChanges: async () => emptyResult(),
+        getPullOptions: () => ({ save: async () => {} }),
         onAlert,
       },
     );
@@ -240,6 +238,7 @@ describe('handleBackgroundPush', () => {
         throw new Error('should not build broker');
       },
       pullPendingChanges: async () => emptyResult(),
+      getPullOptions: () => ({ save: async () => {} }),
     };
 
     expect(await handleBackgroundPush({ data: { kind: 'change', spaceRef: CELL } }, baseDeps)).toEqual({

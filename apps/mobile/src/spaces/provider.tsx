@@ -1,5 +1,5 @@
 import * as Notifications from 'expo-notifications';
-import { createContext, type ReactNode, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useRef } from 'react';
 import { AppState } from 'react-native';
 import { useAccount } from '../accounts/provider';
 import { useJournal } from '../journal/provider';
@@ -11,93 +11,30 @@ import {
   createDefaultSpaceSync,
   createNativeExpoPushTokenSource,
   createSecurePushRegistrationStore,
-  createSecureRingSyncStore,
+  mirrorDeviceId,
   registerBackgroundPushTask,
 } from './push-native';
-import { computeRingLists, createRingSyncManager, createRingSyncRunner } from './ring-sync';
-import type { PullPendingChangesResult } from './sync-engine';
+import { receivedCards, saveReceived } from './received-native';
 
-interface SpacesPushValue {
-  syncNow: () => Promise<PullPendingChangesResult | null>;
-  lastResult: PullPendingChangesResult | null;
-  pushToken: string | null;
-}
+const store = createSecurePushRegistrationStore();
+const spaceSync = createDefaultSpaceSync();
 
-const SpacesPushContext = createContext<SpacesPushValue | null>(null);
-
-export function useSpacesPush(): SpacesPushValue {
-  const value = useContext(SpacesPushContext);
-  if (!value) throw new Error('useSpacesPush needs a SpacesPushProvider');
-  return value;
-}
+const warn = (what: string) => (err: unknown) => console.warn(what, err instanceof Error ? err.message : 'unknown');
 
 /**
- * Wires device push token registration (`registerDevice`/`unregisterDevice`),
- * token rotation, foreground notification wakes, AppState `'active'` sync
- * (`listChanges` → pull → `ackChanges`), and incremental Dunbar ring sync
- * (`syncList` under `kinship:*`). All failures are non-blocking so push or
- * Bouncer issues never break the rest of the app.
+ * Keeps received cards current while signed in: on open, on return to the app and on
+ * a push. Only rendered when `SPACES_ENABLED`. Failures never reach the rest of the app.
+ *
+ * It never asks for notification permission. Whoever starts sharing should be asked then,
+ * when there's a reason to say yes.
  */
-export function SpacesPushProvider({ children }: { children: ReactNode }) {
+export function SpacesSync() {
   const { account, asAgent, registerBeforeSignOut } = useAccount();
   const { state: journal } = useJournal();
-  const [lastResult, setLastResult] = useState<PullPendingChangesResult | null>(null);
-  const [pushToken, setPushToken] = useState<string | null>(null);
-
-  const storeRef = useRef(createSecurePushRegistrationStore());
-  const ringSyncStoreRef = useRef(createSecureRingSyncStore());
-  const spaceSyncRef = useRef(createDefaultSpaceSync());
-
-  const asAgentRef = useRef(asAgent);
-  asAgentRef.current = asAgent;
-
   const deviceId = journal.status === 'ready' ? journal.deviceId : undefined;
   const did = account.status === 'signed-in' ? account.did : undefined;
-
-  const deviceIdRef = useRef(deviceId);
-  deviceIdRef.current = deviceId;
-
-  const didRef = useRef(did);
-  didRef.current = did;
-
-  const latestRingListsRef = useRef<ReturnType<typeof computeRingLists> | null>(null);
-  if (journal.status === 'ready') {
-    latestRingListsRef.current = computeRingLists(journal.journal, journal.people);
-  } else {
-    latestRingListsRef.current = null;
-  }
-
-  const syncRunnerRef = useRef(
-    createChangeSyncRunner(async () => {
-      const currentDeviceId = deviceIdRef.current;
-      if (!currentDeviceId) return { updated: [], vitality: [], revoked: [], failed: [] };
-      return asAgentRef.current((agent) =>
-        spaceSyncRef.current.pullPendingChanges(agent, createDefaultBouncerClient(agent), currentDeviceId),
-      );
-    }),
-  );
-
-  const ringSyncRunnerRef = useRef(
-    createRingSyncRunner(async () => {
-      const currentDid = didRef.current;
-      const lists = latestRingListsRef.current;
-      if (!currentDid || !lists) return { syncedRings: [], skippedRings: [] };
-      const manager = createRingSyncManager({ store: ringSyncStoreRef.current });
-      return asAgentRef.current((agent) => manager.sync(createDefaultBouncerClient(agent), currentDid, lists));
-    }),
-  );
-
-  const syncNow = useCallback(async (): Promise<PullPendingChangesResult | null> => {
-    if (!did || !deviceIdRef.current) return null;
-    try {
-      const result = await syncRunnerRef.current.trigger();
-      setLastResult(result);
-      return result;
-    } catch (err) {
-      console.warn('space change sync failed', err instanceof Error ? err.message : 'unknown');
-      return null;
-    }
-  }, [did]);
+  const asAgentRef = useRef(asAgent);
+  asAgentRef.current = asAgent;
 
   useEffect(() => {
     configureNotificationHandler();
@@ -105,82 +42,51 @@ export function SpacesPushProvider({ children }: { children: ReactNode }) {
   }, []);
 
   useEffect(() => {
-    if (account.status === 'signed-out') {
-      setPushToken(null);
-      setLastResult(null);
-      void storeRef.current.clear().catch(() => undefined);
-      void ringSyncStoreRef.current.clear().catch(() => undefined);
-    }
+    if (deviceId) mirrorDeviceId(deviceId).catch(warn('could not save the device id for background updates'));
+  }, [deviceId]);
+
+  useEffect(() => {
+    if (account.status === 'signed-out') void store.clear().catch(() => undefined);
   }, [account.status]);
 
   useEffect(() => {
-    if (!did || journal.status !== 'ready') return;
-    void ringSyncRunnerRef.current.trigger().catch((err) => {
-      console.warn('could not sync Dunbar rings to Bouncer', err instanceof Error ? err.message : 'unknown');
-    });
-  }, [did, journal.status, journal.status === 'ready' ? journal.journal : undefined, journal.status === 'ready' ? journal.people : undefined]);
-
-  useEffect(() => {
     if (!did || !deviceId) return;
-    let active = true;
+    const runner = createChangeSyncRunner(() =>
+      asAgentRef.current((agent) => spaceSync.pullPendingChanges(agent, createDefaultBouncerClient(agent), deviceId, { save: saveReceived(did) })),
+    );
+    const syncNow = () => void runner.trigger().catch(warn('space change sync failed'));
 
-    const registerWith = async (sourceOpts?: { requestPermission?: boolean; devicePushToken?: Notifications.DevicePushToken }) => {
-      const manager = createPushRegistrationManager({
-        store: storeRef.current,
-        source: createNativeExpoPushTokenSource(sourceOpts),
-      });
-      try {
-        const record = await asAgentRef.current((agent) =>
-          manager.register(createDefaultBouncerClient(agent), did, deviceId),
-        );
-        if (active && record) setPushToken(record.pushToken);
-      } catch (err) {
-        console.warn('could not register push token', err instanceof Error ? err.message : 'unknown');
-      }
+    const register = (devicePushToken?: Notifications.DevicePushToken) => {
+      const source = createNativeExpoPushTokenSource({ requestPermission: false, ...(devicePushToken ? { devicePushToken } : {}) });
+      const manager = createPushRegistrationManager({ store, source });
+      asAgentRef.current((agent) => manager.register(createDefaultBouncerClient(agent), did, deviceId)).catch(warn('could not register push token'));
     };
 
-    void registerWith();
-    void syncNow();
+    register();
+    syncNow();
 
     const unsubscribeSignOut = registerBeforeSignOut(async () => {
-      const manager = createPushRegistrationManager({
-        store: storeRef.current,
-        source: async () => null,
-      });
-      await ringSyncStoreRef.current.clear().catch(() => undefined);
-      await asAgentRef.current((agent) =>
-        manager.unregister(createDefaultBouncerClient(agent), deviceId, { bestEffort: true }),
-      ).catch(() => manager.clearLocal());
+      const manager = createPushRegistrationManager({ store, source: async () => null });
+      await receivedCards().then((cards) => cards.clear(did)).catch(warn('could not clear received cards'));
+      await asAgentRef
+        .current((agent) => manager.unregister(createDefaultBouncerClient(agent), deviceId, { bestEffort: true }))
+        .catch(() => manager.clearLocal());
     });
-
-    const tokenSub = Notifications.addPushTokenListener((devicePushToken) => {
-      void registerWith({ requestPermission: false, devicePushToken });
-    });
-
+    const tokenSub = Notifications.addPushTokenListener(register);
     const notifSub = Notifications.addNotificationReceivedListener((notification) => {
-      const payload = extractPushPayload(notification);
-      if (payload?.kind === 'change') {
-        void syncNow();
-      }
+      if (extractPushPayload(notification)?.kind === 'change') syncNow();
     });
-
     const appSub = AppState.addEventListener('change', (state) => {
-      if (state === 'active') void syncNow();
+      if (state === 'active') syncNow();
     });
 
     return () => {
-      active = false;
       unsubscribeSignOut();
       tokenSub.remove();
       notifSub.remove();
       appSub.remove();
     };
-  }, [did, deviceId, registerBeforeSignOut, syncNow]);
+  }, [did, deviceId, registerBeforeSignOut]);
 
-  const value = useMemo(
-    (): SpacesPushValue => ({ syncNow, lastResult, pushToken }),
-    [syncNow, lastResult, pushToken],
-  );
-
-  return <SpacesPushContext.Provider value={value}>{children}</SpacesPushContext.Provider>;
+  return null;
 }

@@ -117,13 +117,9 @@ export interface BackgroundWakeDeps {
     agent: AccountAgent,
     bouncer: BouncerClient,
     deviceId: string,
-    opts?: PullPendingChangesOptions,
+    opts: PullPendingChangesOptions,
   ) => Promise<PullPendingChangesResult>;
-  getPullOptions?: (did: string) => Promise<PullPendingChangesOptions | undefined>;
-  onChanges?: (
-    result: PullPendingChangesResult,
-    context: { did: string; deviceId: string; spaceRef: string },
-  ) => Promise<void> | void;
+  getPullOptions: (did: string) => PullPendingChangesOptions;
   onAlert?: (payload: AlertPushPayload) => Promise<void> | void;
 }
 
@@ -162,12 +158,6 @@ export async function handleBackgroundPush(
   }
 
   const bouncer = deps.createBouncer(session.agent);
-  const pullOpts = await deps.getPullOptions?.(session.did);
-  const result = await deps.pullPendingChanges(session.agent, bouncer, session.deviceId, pullOpts);
-  await deps.onChanges?.(result, {
-    did: session.did,
-    deviceId: session.deviceId,
-    spaceRef: payload.spaceRef,
-  });
+  const result = await deps.pullPendingChanges(session.agent, bouncer, session.deviceId, deps.getPullOptions(session.did));
   return { status: 'synced', payload, result };
 }

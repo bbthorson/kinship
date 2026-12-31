@@ -11,7 +11,6 @@ import { readBackup, type ReadBackupResult, saveBackup, shareBackup } from './ba
 import { discardJournalDb, KeyLostError, openJournalDb } from './db';
 import { buildJournal, type EventDraft, type Journal, planEvergreen, planRhythm, planRing, planSnooze, planTalk } from './journal';
 import { fold } from '../contacts/search';
-import { mirrorDeviceId } from '../spaces/push-native';
 import { afterMerge, detailsOf, type Reachable, staleDetails } from './match';
 import { type JournalData, JournalStore, type Merge, type Prefs } from './store';
 
@@ -113,7 +112,6 @@ async function readAll(store: JournalStore): Promise<Saved> {
     deviceId = Crypto.randomUUID();
     await store.setDeviceId(deviceId);
   }
-  void mirrorDeviceId(deviceId).catch(() => undefined);
   const data = await store.load();
   // Whoever already has something saved, from before this or from a backup, doesn't need a welcome.
   const welcomed = data.people.length > 0 || data.unreadable > 0 || (await store.welcomed());
