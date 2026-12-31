@@ -25,8 +25,9 @@ that it didn't change `app.json`.
 - `modules/contact-store/`: the Android code that saves. Its tests need an emulator **without real contacts**:
   `./gradlew :contact-store:connectedDebugAndroidTest`, from the generated `android/` folder.
 - `src/journal/`: what Kinship itself stores. `journal.ts` (rings, talks, suggestions), `match.ts` (finding
-  people again) and `store.ts` (SQL) are tested without a phone; `db.ts`, `backup-file.ts` and `provider.tsx`
-  touch it.
+  people again), `store.ts` (SQL), `session.ts` (what's saved, and the queue every change goes through) and the
+  `*-actions.ts` files (what the app can do, by subject) are tested without a phone; `db.ts`, `backup-file.ts` and
+  `provider.tsx` touch it.
 - `src/journal/setup.ts`: what can be logged, ring names, and who gets suggested, how often and how. Start here to
   change how Kinship behaves (decision 0006).
 - `src/accounts/`: signing in, looking up accounts and pairing them with contacts. `api.ts`, `pair.ts` and
