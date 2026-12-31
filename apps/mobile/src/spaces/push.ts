@@ -1,10 +1,5 @@
-import {
-  type DevicePlatform,
-  DeviceIdSchema,
-  DevicePlatformSchema,
-  DidSchema,
-  PushTokenSchema,
-} from '@kinship/core';
+import { DidSchema } from '@kinship/core';
+import { type DevicePlatform, DeviceIdSchema, DevicePlatformSchema, PushTokenSchema } from '@phonicfactory/bouncer-shared';
 import { z } from 'zod';
 import type { BouncerClient } from './bouncer-client';
 

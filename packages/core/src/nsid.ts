@@ -20,12 +20,3 @@ export const NSID = {
   vaultSealed: `${NS}.vault.sealed`,
   dunbarEvent: `${NS}.dunbar.event`,
 } as const;
-
-export {
-  ATPROTO_METHOD,
-  type AtprotoMethod,
-  BOUNCER_METHOD,
-  BOUNCER_NS,
-  BOUNCER_SERVICE_ID,
-  type BouncerMethod,
-} from '@phonicfactory/bouncer-shared';

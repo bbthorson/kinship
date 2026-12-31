@@ -1,6 +1,13 @@
 import { BOUNCER_SERVICE_ID } from '@phonicfactory/bouncer-shared';
 
 /**
+ * Live sharing is unfinished, so nothing in `spaces/` runs unless a build sets
+ * `EXPO_PUBLIC_SPACES=1`. Expo replaces the variable at build time, which only
+ * works when it's written out in full like this.
+ */
+export const SPACES_ENABLED = process.env.EXPO_PUBLIC_SPACES === '1';
+
+/**
  * Shared Bouncer endpoints (https://bouncer.phonicfactory.com).
  * Override at build time via `EXPO_PUBLIC_BOUNCER_URL`,
  * `EXPO_PUBLIC_BOUNCER_DID`, and `EXPO_PUBLIC_BOUNCER_SERVICE_ID`.
@@ -24,9 +31,6 @@ import { BOUNCER_SERVICE_ID } from '@phonicfactory/bouncer-shared';
  * - `rpc:com.phonicfactory.bouncer.putSpacePolicy?aud=did:web:bouncer.phonicfactory.com%23bouncer`
  * - `rpc:com.phonicfactory.bouncer.deleteSpacePolicy?aud=did:web:bouncer.phonicfactory.com%23bouncer`
  * - `rpc:com.phonicfactory.bouncer.listSpacePolicies?aud=did:web:bouncer.phonicfactory.com%23bouncer`
- * - `rpc:com.phonicfactory.bouncer.syncList?aud=did:web:bouncer.phonicfactory.com%23bouncer`
- * - `rpc:com.phonicfactory.bouncer.deleteList?aud=did:web:bouncer.phonicfactory.com%23bouncer`
- * - `rpc:com.phonicfactory.bouncer.listDidLists?aud=did:web:bouncer.phonicfactory.com%23bouncer`
  */
 export const DEFAULT_BOUNCER_DID = 'did:web:bouncer.phonicfactory.com';
 export const DEFAULT_BOUNCER_SERVICE_ID = BOUNCER_SERVICE_ID;
@@ -45,8 +49,15 @@ function nonEmpty(value: string | undefined): string | undefined {
   return trimmed ? trimmed : undefined;
 }
 
+// Written out in full so Expo can replace them. It can't when `process.env` is passed around whole.
+const BUILD_ENV = {
+  EXPO_PUBLIC_BOUNCER_URL: process.env.EXPO_PUBLIC_BOUNCER_URL,
+  EXPO_PUBLIC_BOUNCER_DID: process.env.EXPO_PUBLIC_BOUNCER_DID,
+  EXPO_PUBLIC_BOUNCER_SERVICE_ID: process.env.EXPO_PUBLIC_BOUNCER_SERVICE_ID,
+};
+
 /** Resolves Bouncer endpoint configuration from `EXPO_PUBLIC_BOUNCER_*` env vars or defaults. */
-export function resolveBouncerConfig(env: Record<string, string | undefined> = process.env): BouncerConfig {
+export function resolveBouncerConfig(env: Record<string, string | undefined> = BUILD_ENV): BouncerConfig {
   const url = (nonEmpty(env.EXPO_PUBLIC_BOUNCER_URL) ?? DEFAULT_BOUNCER_URL).replace(/\/+$/, '');
   const did = nonEmpty(env.EXPO_PUBLIC_BOUNCER_DID) ?? DEFAULT_BOUNCER_DID;
   const serviceId = nonEmpty(env.EXPO_PUBLIC_BOUNCER_SERVICE_ID) ?? DEFAULT_BOUNCER_SERVICE_ID;

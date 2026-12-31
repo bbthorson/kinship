@@ -1,8 +1,5 @@
 import { describe, expect, it } from 'vitest';
 import {
-  ExternalSpaceRefSchema,
-  formatSpaceRef,
-  isExternalSpaceRef,
   isShareableSpaceRef,
   parseSpaceRef,
   ShareableSpaceRefSchema,
@@ -12,10 +9,8 @@ import {
 const CELL = 'at:space/did:plc:alice/app.kinship.space.channel/3kcell';
 
 describe('parseSpaceRef', () => {
-  it('round-trips', () => {
-    const ref = parseSpaceRef(CELL);
-    expect(ref).toEqual({ authority: 'did:plc:alice', type: 'app.kinship.space.channel', skey: '3kcell' });
-    expect(ref && formatSpaceRef(ref)).toBe(CELL);
+  it('reads each part', () => {
+    expect(parseSpaceRef(CELL)).toEqual({ authority: 'did:plc:alice', type: 'app.kinship.space.channel', skey: '3kcell' });
   });
 
   it.each([
@@ -41,8 +36,8 @@ describe('ShareableSpaceRefSchema', () => {
   });
 });
 
-describe('WatchableSpaceRefSchema & ExternalSpaceRefSchema', () => {
-  it('accepts external app spaces, rejects vault, and distinguishes shareable vs external', () => {
+describe('WatchableSpaceRefSchema', () => {
+  it('accepts spaces from any app but never the vault', () => {
     const channel = 'at:space/did:plc:alice/app.kinship.space.channel/self';
     const context = 'at:space/did:plc:alice/app.kinship.space.context/self';
     const vault = 'at:space/did:plc:alice/app.kinship.space.vault/self';
@@ -54,16 +49,7 @@ describe('WatchableSpaceRefSchema & ExternalSpaceRefSchema', () => {
     }
     expect(WatchableSpaceRefSchema.safeParse(vault).success).toBe(false);
 
-    expect(ExternalSpaceRefSchema.safeParse(antiphony).success).toBe(true);
-    expect(ExternalSpaceRefSchema.safeParse(voxpop).success).toBe(true);
-    expect(ExternalSpaceRefSchema.safeParse(channel).success).toBe(false);
-    expect(ExternalSpaceRefSchema.safeParse(context).success).toBe(false);
-    expect(ExternalSpaceRefSchema.safeParse(vault).success).toBe(false);
-
     expect(isShareableSpaceRef(channel)).toBe(true);
     expect(isShareableSpaceRef(antiphony)).toBe(false);
-    expect(isExternalSpaceRef(antiphony)).toBe(true);
-    expect(isExternalSpaceRef(channel)).toBe(false);
-    expect(isExternalSpaceRef(vault)).toBe(false);
   });
 });

@@ -81,10 +81,13 @@ Verified (2026-12-27):
 - Live `morel.us-east.host.bsky.network`: `OPTIONS` returns `204` with `access-control-allow-origin: *` mirroring those 5 request headers. Browser-direct space reads in `apps/web` are viable without a PII-handling BFF proxy ([`groups-v1.md`](groups-v1.md) § 4, § 6).
 
 ### Broker caller auth
+*Kinship's own broker was replaced by the shared Bouncer service on 2026-12-30 (`38f8bb6`). `apps/broker`, `tools/spaces-bench`
+and the `app.kinship.broker.*` names below are in git history, and these checks haven't been repeated against Bouncer.*
+
 Built (`apps/broker/src/auth/`): service-auth JWTs, ES256K and ES256, checked against the
 caller's `#atproto` key from PLC or host-level `did:web`, bound to a method by `lxm`, single use by
 `jti`. The broker serves its own `/.well-known/did.json`. Still open:
-- Its DID (`did:web:kinship.app` in `wrangler.jsonc`) follows the naming decision.
+- Repeating the live checks below against Bouncer, whose DID (`did:web:bouncer.phonicfactory.com`) no longer depends on Kinship's name.
 - Verified against local `@atproto/pds@0.7.3` (2026-12-27, `tools/spaces-bench`): `getServiceAuth` accepts custom `lxm = app.kinship.broker.*` with `aud = <brokerDid>`, and `apps/broker` accepts the resulting JWTs. Real PDS `atproto-proxy: <brokerDid>#kinship_broker` works for both `GET` (`listAllowlist`) and `POST` (`registerDevice`, `watchSpaces`, `ackChanges`, `unregisterDevice`), and `@atproto/lex-space@0.2.0` (`createSpace`, `putRecord`, `openSpace` with `notifyRegistrationProvider`, and MAC-verified `getRecord`) passes end-to-end. Adding `rpc:app.kinship.broker.*` and Spaces scopes to `apps/site/src/oauth-client-metadata.json` is intentionally deferred until the site and broker deploy together (decision 0007; listed in `apps/mobile/src/spaces/config.ts`).
 - Verified live on Bluesky mainnet (2026-12-28, cross-PDS `shiitake.us-east` ↔ `phellinus.us-west` over OAuth DPoP): direct `getServiceAuth` with custom `lxm = app.kinship.broker.listAllowlist` was accepted (`200`, verified via live PLC); live PDS `atproto-proxy` (`#kinship_broker`) worked for both `GET` (`listAllowlist`) and `POST` (`registerDevice`, `createInvite`, `redeemInvite`, `watchSpaces`, `ackChanges`, `revoke`, `unregisterDevice`); and `bsky.social` granted `space:` OAuth scopes with explicit `collection=` without published `_lexicon.space.*` DNS TXT records.
 - Only `Multikey` verification methods are read. Legacy `EcdsaSecp256k1VerificationKey2019`

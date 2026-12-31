@@ -3,7 +3,6 @@ import { l } from '@atproto/lex-schema';
 import { managedspace, type NotifyRegistration, type NotifyRegistrationProvider, Spaces } from '@atproto/lex-space';
 import { isValidDid, type NsidString, type SpaceRefString } from '@atproto/syntax';
 import {
-  type AllowlistEntry,
   type Bundle,
   type CardChannelRecord,
   CardChannelRecordSchema,
@@ -16,9 +15,9 @@ import {
   parseSpaceRef,
   revokeBundle,
   type RevokeResult,
-  type SpaceChange,
 } from '@kinship/core';
 import type { DunbarEvent, InteractionKind } from '@kinship/dunbar';
+import type { AllowlistEntry, SpaceChange } from '@phonicfactory/bouncer-shared';
 import { z } from 'zod';
 import { type BouncerClient, BouncerError } from './bouncer-client';
 import { channelSpaceLex, contextSpaceLex } from './schemas';
@@ -45,7 +44,15 @@ export interface VitalityPing {
   event: Extract<DunbarEvent, { type: 'interaction' }>;
 }
 
+/** What a pull learned and has to be kept. */
+export type PulledChanges = Pick<PullPendingChangesResult, 'updated' | 'vitality' | 'revoked'>;
+
 export interface PullPendingChangesOptions {
+  /**
+   * Stores what was pulled. Bouncer forgets a change once it's acked, so this runs
+   * first, and if it throws nothing is acked and the next pull gets the changes again.
+   */
+  save: (changes: PulledChanges) => Promise<void>;
   externalBindings?: ReadonlyMap<string, ExternalSpaceBinding>;
   lastVitalityAt?: ReadonlyMap<string, number>;
   vitalityCooldownMs?: number;
@@ -345,7 +352,7 @@ export function createSpaceSync(options: SpaceSyncOptions) {
     agent: AccountAgent,
     broker: BouncerClient,
     deviceId: string,
-    opts: PullPendingChangesOptions = {},
+    opts: PullPendingChangesOptions,
   ): Promise<PullPendingChangesResult> {
     const { items } = await broker.listChanges(deviceId);
     if (items.length === 0) return { updated: [], vitality: [], revoked: [], failed: [] };
@@ -483,6 +490,7 @@ export function createSpaceSync(options: SpaceSyncOptions) {
     }
 
     if (toAck.length > 0) {
+      await opts.save({ updated, vitality, revoked });
       await broker.ackChanges({ deviceId, changes: toAck });
     }
 

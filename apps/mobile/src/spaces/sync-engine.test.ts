@@ -1,6 +1,7 @@
 import type { AccountAgent } from '@atproto/lex-client';
 import type { NotifyRegistrationProvider, Spaces } from '@atproto/lex-space';
-import { type Bundle, NSID, type SpaceChange } from '@kinship/core';
+import { type Bundle, NSID } from '@kinship/core';
+import type { SpaceChange } from '@phonicfactory/bouncer-shared';
 import { describe, expect, it, vi } from 'vitest';
 import { type BouncerClient, BouncerError } from './bouncer-client';
 import { clearDevicePushToken, syncDevicePushToken } from './push';
@@ -194,6 +195,7 @@ describe('createSpaceSync', () => {
       { spaceRef: EMAIL, changedAt: 30 },
     ];
     const ackChanges = vi.fn(async () => ({ acked: 2 }));
+    const save = vi.fn(async () => {});
     const watchSpaces = vi.fn(async (input: { spaceRefs: string[] }) => {
       if (input.spaceRefs.includes(RUGBY)) {
         throw new BouncerError(403, 'NotAllowed', 'no access to one of these spaces');
@@ -210,11 +212,12 @@ describe('createSpaceSync', () => {
     } as unknown as BouncerClient;
 
     const sync = createSpaceSync({ bouncerServiceRef: BOUNCER_REF, spaces: fake.spaces });
-    const res = await sync.pullPendingChanges(makeAgent(BOB), broker, PHONE);
+    const res = await sync.pullPendingChanges(makeAgent(BOB), broker, PHONE, { save });
 
     expect(res.updated.map((u) => u.spaceRef)).toEqual([CELL]);
     expect(res.revoked).toEqual([RUGBY]);
     expect(res.failed).toEqual([{ spaceRef: EMAIL, error: transientErr }]);
+    expect(save).toHaveBeenCalledWith({ updated: res.updated, vitality: [], revoked: [RUGBY] });
     // Ack includes succeeded (CELL) and revoked (RUGBY), excludes transient failure (EMAIL).
     expect(ackChanges).toHaveBeenCalledWith({
       deviceId: PHONE,
@@ -223,6 +226,27 @@ describe('createSpaceSync', () => {
         { spaceRef: RUGBY, changedAt: 20 },
       ],
     });
+  });
+
+  it('acks nothing until what it pulled is saved', async () => {
+    const fake = makeFakeSpaces({ [CELL]: { cid: 'c1', value: cellRecord } });
+    const order: string[] = [];
+    const broker = {
+      listChanges: vi.fn(async () => ({ items: [{ spaceRef: CELL, changedAt: 10 }] })),
+      watchSpaces: vi.fn(async () => ({ endpoint: 'https://bouncer.test', items: [{ spaceRef: CELL, token: 't1' }] })),
+      ackChanges: vi.fn(async () => {
+        order.push('ack');
+        return { acked: 1 };
+      }),
+    } as unknown as BouncerClient;
+    const sync = createSpaceSync({ bouncerServiceRef: BOUNCER_REF, spaces: fake.spaces });
+    const pull = (save: () => Promise<void>) => sync.pullPendingChanges(makeAgent(BOB), broker, PHONE, { save });
+
+    await expect(pull(() => Promise.reject(new Error('disk full')))).rejects.toThrow('disk full');
+    expect(order).toEqual([]);
+
+    await pull(async () => void order.push('save'));
+    expect(order).toEqual(['save', 'ack']);
   });
 
   it('syncs and clears device push tokens only when changed', async () => {
@@ -266,6 +290,7 @@ describe('createSpaceSync', () => {
     let seq = 0;
     const sync = createSpaceSync({ bouncerServiceRef: BOUNCER_REF, spaces: fake.spaces });
     const res = await sync.pullPendingChanges(makeAgent(BOB), broker, PHONE, {
+      save: async () => {},
       externalBindings: new Map([[conv, { spaceRef: conv, contactId: 'contact-alice' }]]),
       makeTid: () => `tid-${++seq}`,
     });
@@ -320,6 +345,7 @@ describe('createSpaceSync', () => {
 
     const sync = createSpaceSync({ bouncerServiceRef: BOUNCER_REF, spaces: fake.spaces });
     const res = await sync.pullPendingChanges(makeAgent(BOB), broker, PHONE, {
+      save: async () => {},
       externalBindings: new Map([[revokedConv, { spaceRef: revokedConv, contactId: 'contact-alice' }]]),
       renewExternalWatch: async () => {
         throw Object.assign(new Error('not found'), { error: 'SpaceNotFound' });

@@ -1,5 +1,6 @@
 import type { AccountAgent } from '@atproto/lex-client';
-import { type PushPayload, PushPayloadSchema } from '@kinship/core';
+import { WatchableSpaceRefSchema } from '@kinship/core';
+import { type PushPayload, PushPayloadSchema } from '@phonicfactory/bouncer-shared';
 import { z } from 'zod';
 import type { BouncerClient } from './bouncer-client';
 import type { PullPendingChangesOptions, PullPendingChangesResult } from './sync-engine';
@@ -57,7 +58,8 @@ function collectCandidates(raw: unknown): unknown[] {
 export function extractPushPayload(raw: unknown): PushPayload | null {
   for (const candidate of collectCandidates(raw)) {
     const parsed = PushPayloadSchema.safeParse(candidate);
-    if (parsed.success) return parsed.data;
+    // Bouncer serves any app, so it doesn't know that a vault is never watched.
+    if (parsed.success && (parsed.data.kind !== 'change' || WatchableSpaceRefSchema.safeParse(parsed.data.spaceRef).success)) return parsed.data;
   }
   return null;
 }
@@ -117,13 +119,9 @@ export interface BackgroundWakeDeps {
     agent: AccountAgent,
     bouncer: BouncerClient,
     deviceId: string,
-    opts?: PullPendingChangesOptions,
+    opts: PullPendingChangesOptions,
   ) => Promise<PullPendingChangesResult>;
-  getPullOptions?: (did: string) => Promise<PullPendingChangesOptions | undefined>;
-  onChanges?: (
-    result: PullPendingChangesResult,
-    context: { did: string; deviceId: string; spaceRef: string },
-  ) => Promise<void> | void;
+  getPullOptions: (did: string) => PullPendingChangesOptions;
   onAlert?: (payload: AlertPushPayload) => Promise<void> | void;
 }
 
@@ -162,12 +160,6 @@ export async function handleBackgroundPush(
   }
 
   const bouncer = deps.createBouncer(session.agent);
-  const pullOpts = await deps.getPullOptions?.(session.did);
-  const result = await deps.pullPendingChanges(session.agent, bouncer, session.deviceId, pullOpts);
-  await deps.onChanges?.(result, {
-    did: session.did,
-    deviceId: session.deviceId,
-    spaceRef: payload.spaceRef,
-  });
+  const result = await deps.pullPendingChanges(session.agent, bouncer, session.deviceId, deps.getPullOptions(session.did));
   return { status: 'synced', payload, result };
 }

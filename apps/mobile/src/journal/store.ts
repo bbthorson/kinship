@@ -1,5 +1,6 @@
-import { DeviceIdSchema, type VaultContact, VaultContactSchema, type VaultGround, VaultGroundSchema } from '@kinship/core';
+import { type VaultContact, VaultContactSchema, type VaultGround, VaultGroundSchema } from '@kinship/core';
 import { type DunbarEvent, DunbarEventSchema, type StoredEvent, StoredEventSchema } from '@kinship/dunbar';
+import { DeviceIdSchema } from '@phonicfactory/bouncer-shared';
 import { z } from 'zod';
 import { type ReachedOut, ReachedOutSchema } from '../follow-up/follow-up';
 
@@ -7,7 +8,7 @@ import { type ReachedOut, ReachedOutSchema } from '../follow-up/follow-up';
 export interface Db {
   exec(sql: string): Promise<void>;
   run(sql: string, params: (string | number | null)[]): Promise<void>;
-  all(sql: string): Promise<unknown[]>;
+  all(sql: string, params?: (string | number | null)[]): Promise<unknown[]>;
 }
 
 export interface JournalData {
@@ -38,7 +39,8 @@ export const BackupContentSchema = z
   .transform(({ people, grounds, events }): JournalData => ({ people, grounds, ...sortEvents(events) }));
 export const toBackupContent = (data: JournalData): z.input<typeof BackupContentSchema> => ({ people: data.people, grounds: data.grounds, events: [...data.events, ...data.otherEvents] });
 
-const Json = z.string().transform((s, ctx): unknown => {
+/** A column holding JSON. */
+export const Json = z.string().transform((s, ctx): unknown => {
   try {
     return JSON.parse(s);
   } catch {
