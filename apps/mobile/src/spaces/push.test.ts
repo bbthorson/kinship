@@ -12,7 +12,7 @@ const ALICE = 'did:plc:alice';
 const BOB = 'did:plc:bob';
 const PHONE = '6f1c3a52-6b1e-4a53-9a0e-0d5c5a2f7b11';
 const TABLET = '2a9c4d10-8f3b-4c22-b7a1-9e0d5c3a1b22';
-const PROJECT_ID = '7631c494-bc3d-438d-bf07-e2194ca34de6';
+const PROJECT_ID = '3ac67c4a-f43e-46a3-af0c-8e12166a38ca';
 
 function makeAdapter(overrides: Partial<ExpoNotificationsAdapter> = {}): ExpoNotificationsAdapter {
   return {
