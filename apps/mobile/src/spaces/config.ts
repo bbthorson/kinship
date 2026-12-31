@@ -1,7 +1,7 @@
 import { BOUNCER_SERVICE_ID } from '@phonicfactory/bouncer-shared';
 
 /**
- * Shared Bouncer endpoints (https://bouncer.bbthorson.workers.dev).
+ * Shared Bouncer endpoints (https://bouncer.phonicfactory.com).
  * Override at build time via `EXPO_PUBLIC_BOUNCER_URL`,
  * `EXPO_PUBLIC_BOUNCER_DID`, and `EXPO_PUBLIC_BOUNCER_SERVICE_ID`.
  *
@@ -9,29 +9,29 @@ import { BOUNCER_SERVICE_ID } from '@phonicfactory/bouncer-shared';
  * the site deploys coordinated with the mobile release (ADR 0007 — do NOT mutate
  * metadata prematurely):
  * - Spaces read/write for `app.kinship.space.channel` and `app.kinship.space.context`
- * - `rpc:com.phonicfactory.bouncer.createInvite?aud=did:web:bouncer.bbthorson.workers.dev%23bouncer`
- * - `rpc:com.phonicfactory.bouncer.redeemInvite?aud=did:web:bouncer.bbthorson.workers.dev%23bouncer`
- * - `rpc:com.phonicfactory.bouncer.listRequests?aud=did:web:bouncer.bbthorson.workers.dev%23bouncer`
- * - `rpc:com.phonicfactory.bouncer.decideRequest?aud=did:web:bouncer.bbthorson.workers.dev%23bouncer`
- * - `rpc:com.phonicfactory.bouncer.revoke?aud=did:web:bouncer.bbthorson.workers.dev%23bouncer`
- * - `rpc:com.phonicfactory.bouncer.listAllowlist?aud=did:web:bouncer.bbthorson.workers.dev%23bouncer`
- * - `rpc:com.phonicfactory.bouncer.watchSpaces?aud=did:web:bouncer.bbthorson.workers.dev%23bouncer`
- * - `rpc:com.phonicfactory.bouncer.unwatchSpaces?aud=did:web:bouncer.bbthorson.workers.dev%23bouncer`
- * - `rpc:com.phonicfactory.bouncer.listChanges?aud=did:web:bouncer.bbthorson.workers.dev%23bouncer`
- * - `rpc:com.phonicfactory.bouncer.ackChanges?aud=did:web:bouncer.bbthorson.workers.dev%23bouncer`
- * - `rpc:com.phonicfactory.bouncer.registerDevice?aud=did:web:bouncer.bbthorson.workers.dev%23bouncer`
- * - `rpc:com.phonicfactory.bouncer.unregisterDevice?aud=did:web:bouncer.bbthorson.workers.dev%23bouncer`
- * - `rpc:com.phonicfactory.bouncer.putSpacePolicy?aud=did:web:bouncer.bbthorson.workers.dev%23bouncer`
- * - `rpc:com.phonicfactory.bouncer.deleteSpacePolicy?aud=did:web:bouncer.bbthorson.workers.dev%23bouncer`
- * - `rpc:com.phonicfactory.bouncer.listSpacePolicies?aud=did:web:bouncer.bbthorson.workers.dev%23bouncer`
- * - `rpc:com.phonicfactory.bouncer.syncList?aud=did:web:bouncer.bbthorson.workers.dev%23bouncer`
- * - `rpc:com.phonicfactory.bouncer.deleteList?aud=did:web:bouncer.bbthorson.workers.dev%23bouncer`
- * - `rpc:com.phonicfactory.bouncer.listDidLists?aud=did:web:bouncer.bbthorson.workers.dev%23bouncer`
+ * - `rpc:com.phonicfactory.bouncer.createInvite?aud=did:web:bouncer.phonicfactory.com%23bouncer`
+ * - `rpc:com.phonicfactory.bouncer.redeemInvite?aud=did:web:bouncer.phonicfactory.com%23bouncer`
+ * - `rpc:com.phonicfactory.bouncer.listRequests?aud=did:web:bouncer.phonicfactory.com%23bouncer`
+ * - `rpc:com.phonicfactory.bouncer.decideRequest?aud=did:web:bouncer.phonicfactory.com%23bouncer`
+ * - `rpc:com.phonicfactory.bouncer.revoke?aud=did:web:bouncer.phonicfactory.com%23bouncer`
+ * - `rpc:com.phonicfactory.bouncer.listAllowlist?aud=did:web:bouncer.phonicfactory.com%23bouncer`
+ * - `rpc:com.phonicfactory.bouncer.watchSpaces?aud=did:web:bouncer.phonicfactory.com%23bouncer`
+ * - `rpc:com.phonicfactory.bouncer.unwatchSpaces?aud=did:web:bouncer.phonicfactory.com%23bouncer`
+ * - `rpc:com.phonicfactory.bouncer.listChanges?aud=did:web:bouncer.phonicfactory.com%23bouncer`
+ * - `rpc:com.phonicfactory.bouncer.ackChanges?aud=did:web:bouncer.phonicfactory.com%23bouncer`
+ * - `rpc:com.phonicfactory.bouncer.registerDevice?aud=did:web:bouncer.phonicfactory.com%23bouncer`
+ * - `rpc:com.phonicfactory.bouncer.unregisterDevice?aud=did:web:bouncer.phonicfactory.com%23bouncer`
+ * - `rpc:com.phonicfactory.bouncer.putSpacePolicy?aud=did:web:bouncer.phonicfactory.com%23bouncer`
+ * - `rpc:com.phonicfactory.bouncer.deleteSpacePolicy?aud=did:web:bouncer.phonicfactory.com%23bouncer`
+ * - `rpc:com.phonicfactory.bouncer.listSpacePolicies?aud=did:web:bouncer.phonicfactory.com%23bouncer`
+ * - `rpc:com.phonicfactory.bouncer.syncList?aud=did:web:bouncer.phonicfactory.com%23bouncer`
+ * - `rpc:com.phonicfactory.bouncer.deleteList?aud=did:web:bouncer.phonicfactory.com%23bouncer`
+ * - `rpc:com.phonicfactory.bouncer.listDidLists?aud=did:web:bouncer.phonicfactory.com%23bouncer`
  */
-export const DEFAULT_BOUNCER_DID = 'did:web:bouncer.bbthorson.workers.dev';
+export const DEFAULT_BOUNCER_DID = 'did:web:bouncer.phonicfactory.com';
 export const DEFAULT_BOUNCER_SERVICE_ID = BOUNCER_SERVICE_ID;
 export const DEFAULT_BOUNCER_SERVICE_REF = `${DEFAULT_BOUNCER_DID}#${DEFAULT_BOUNCER_SERVICE_ID}`;
-export const DEFAULT_BOUNCER_URL = 'https://bouncer.bbthorson.workers.dev';
+export const DEFAULT_BOUNCER_URL = 'https://bouncer.phonicfactory.com';
 
 export interface BouncerConfig {
   url: string;

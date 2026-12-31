@@ -46,10 +46,10 @@ expects. Update them together with `expo`.
 
 ## Talking to spaces
 
-Use `@atproto/lex-space` and `@phonicfactory/bouncer-client` (`https://bouncer.bbthorson.workers.dev`).
+Use `@atproto/lex-space` and `@phonicfactory/bouncer-client` (`https://bouncer.phonicfactory.com`).
 
 - **Create** each channel and context space with `managedspace.policy`, `managingApp` =
-  `did:web:bouncer.bbthorson.workers.dev#bouncer` (decision 0003).
+  `did:web:bouncer.phonicfactory.com#bouncer` (decision 0003).
 - **Subscribe** to a contact's spaces: `bouncer.watchSpaces` with this install's random device id, then open
   each space with the returned endpoint and token as its `notifyRegistrationProvider` (decision 0002).
 - **Update** on a push or on app open: `bouncer.listChanges`, pull each space, then
