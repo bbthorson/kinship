@@ -1,4 +1,11 @@
-import { BLOOM, DAY_GARDEN, drawBird, drawPlant, flowerOf, type Layer, petalTurn, type Season, type Stage } from '@kinship/garden';
+import { BLOOM, DAY_GARDEN, drawBird, drawPlant, flowerOf, type Layer, petalTurn, type PlantVisual, type Season } from '@kinship/garden';
+
+interface PlacedPlant {
+  x: number;
+  y: number;
+  scale: number;
+  plant: PlantVisual;
+}
 
 function renderLayers(layers: readonly Layer[]): string {
   return layers
@@ -44,21 +51,21 @@ export function renderFaviconSvg(): string {
 export function renderPlateOneSvg(): string {
   const g = DAY_GARDEN;
 
-  const farPlants = [
-    { x: 64, y: 170, scale: 0.28, plant: { flower: flowerOf('daisy'), stage: 2 as Stage, season: 'bloom' as Season } },
-    { x: 138, y: 158, scale: 0.25, plant: { flower: flowerOf('wild'), stage: 2 as Stage, season: 'green' as Season } },
-    { x: 212, y: 164, scale: 0.27, plant: { flower: flowerOf('allium'), stage: 3 as Stage, season: 'green' as Season } },
-    { x: 392, y: 158, scale: 0.26, plant: { flower: flowerOf('poppy'), stage: 2 as Stage, season: 'bloom' as Season } },
-    { x: 468, y: 168, scale: 0.28, plant: { flower: flowerOf('lupin'), stage: 2 as Stage, season: 'rest' as Season } },
-    { x: 560, y: 164, scale: 0.25, plant: { flower: flowerOf('tulip'), stage: 3 as Stage, season: 'green' as Season } },
-    { x: 648, y: 172, scale: 0.27, plant: { flower: flowerOf('daisy'), stage: 3 as Stage, season: 'bloom' as Season } },
+  const farPlants: PlacedPlant[] = [
+    { x: 64, y: 170, scale: 0.28, plant: { flower: flowerOf('daisy'), stage: 2, season: 'bloom' } },
+    { x: 138, y: 158, scale: 0.25, plant: { flower: flowerOf('wild'), stage: 2, season: 'green' } },
+    { x: 212, y: 164, scale: 0.27, plant: { flower: flowerOf('allium'), stage: 3, season: 'green' } },
+    { x: 392, y: 158, scale: 0.26, plant: { flower: flowerOf('poppy'), stage: 2, season: 'bloom' } },
+    { x: 468, y: 168, scale: 0.28, plant: { flower: flowerOf('lupin'), stage: 2, season: 'rest' } },
+    { x: 560, y: 164, scale: 0.25, plant: { flower: flowerOf('tulip'), stage: 3, season: 'green' } },
+    { x: 648, y: 172, scale: 0.27, plant: { flower: flowerOf('daisy'), stage: 3, season: 'bloom' } },
   ];
 
-  const midPlants = [
-    { x: 48, y: 244, scale: 0.44, plant: { flower: flowerOf('lupin'), stage: 3 as Stage, season: 'bloom' as Season } },
-    { x: 224, y: 242, scale: 0.44, plant: { flower: flowerOf('wild'), stage: 3 as Stage, season: 'green' as Season } },
-    { x: 416, y: 236, scale: 0.44, plant: { flower: flowerOf('tulip'), stage: 3 as Stage, season: 'bloom' as Season } },
-    { x: 668, y: 236, scale: 0.43, plant: { flower: flowerOf('allium'), stage: 3 as Stage, season: 'bloom' as Season } },
+  const midPlants: PlacedPlant[] = [
+    { x: 48, y: 244, scale: 0.44, plant: { flower: flowerOf('lupin'), stage: 3, season: 'bloom' } },
+    { x: 224, y: 242, scale: 0.44, plant: { flower: flowerOf('wild'), stage: 3, season: 'green' } },
+    { x: 416, y: 236, scale: 0.44, plant: { flower: flowerOf('tulip'), stage: 3, season: 'bloom' } },
+    { x: 668, y: 236, scale: 0.43, plant: { flower: flowerOf('allium'), stage: 3, season: 'bloom' } },
   ];
 
   const poppyA1 = drawPlant({ flower: flowerOf('poppy'), stage: 3, season: 'bloom' }, g, { x: 112, y: 350, scale: 0.88 });
@@ -156,19 +163,19 @@ export function renderSeasonSpecimenSvg(season: Season): string {
 /** Clean botanical garden banner used by the OG image generator. */
 export function renderOgGardenSvg(): string {
   const g = DAY_GARDEN;
-  const specs = [
-    { x: 90, y: 550, scale: 0.72, plant: { flower: flowerOf('lupin'), stage: 3 as Stage, season: 'bloom' as Season } },
-    { x: 205, y: 562, scale: 0.88, plant: { flower: flowerOf('poppy'), stage: 4 as Stage, season: 'bloom' as Season } },
-    { x: 325, y: 568, scale: 0.78, plant: { flower: flowerOf('allium'), stage: 3 as Stage, season: 'bloom' as Season } },
-    { x: 430, y: 562, scale: 0.72, plant: { flower: flowerOf('daisy'), stage: 3 as Stage, season: 'bloom' as Season } },
-    { x: 525, y: 566, scale: 0.68, plant: { flower: flowerOf('tulip'), stage: 2 as Stage, season: 'bloom' as Season } },
+  const specs: PlacedPlant[] = [
+    { x: 90, y: 550, scale: 0.72, plant: { flower: flowerOf('lupin'), stage: 3, season: 'bloom' } },
+    { x: 205, y: 562, scale: 0.88, plant: { flower: flowerOf('poppy'), stage: 4, season: 'bloom' } },
+    { x: 325, y: 568, scale: 0.78, plant: { flower: flowerOf('allium'), stage: 3, season: 'bloom' } },
+    { x: 430, y: 562, scale: 0.72, plant: { flower: flowerOf('daisy'), stage: 3, season: 'bloom' } },
+    { x: 525, y: 566, scale: 0.68, plant: { flower: flowerOf('tulip'), stage: 2, season: 'bloom' } },
   ];
-  const back = [
-    { x: 40, y: 472, scale: 0.34, plant: { flower: flowerOf('daisy'), stage: 2 as Stage, season: 'bloom' as Season } },
-    { x: 145, y: 460, scale: 0.32, plant: { flower: flowerOf('wild'), stage: 2 as Stage, season: 'green' as Season } },
-    { x: 265, y: 468, scale: 0.36, plant: { flower: flowerOf('tulip'), stage: 3 as Stage, season: 'bloom' as Season } },
-    { x: 390, y: 462, scale: 0.34, plant: { flower: flowerOf('poppy'), stage: 2 as Stage, season: 'bloom' as Season } },
-    { x: 490, y: 466, scale: 0.34, plant: { flower: flowerOf('allium'), stage: 3 as Stage, season: 'green' as Season } },
+  const back: PlacedPlant[] = [
+    { x: 40, y: 472, scale: 0.34, plant: { flower: flowerOf('daisy'), stage: 2, season: 'bloom' } },
+    { x: 145, y: 460, scale: 0.32, plant: { flower: flowerOf('wild'), stage: 2, season: 'green' } },
+    { x: 265, y: 468, scale: 0.36, plant: { flower: flowerOf('tulip'), stage: 3, season: 'bloom' } },
+    { x: 390, y: 462, scale: 0.34, plant: { flower: flowerOf('poppy'), stage: 2, season: 'bloom' } },
+    { x: 490, y: 466, scale: 0.34, plant: { flower: flowerOf('allium'), stage: 3, season: 'green' } },
   ];
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 580 630" width="580" height="630">
     <rect width="580" height="630" fill="${g.sky}"/>

@@ -1,6 +1,7 @@
 import type { AccountAgent } from '@atproto/lex-client';
 import type { NotifyRegistrationProvider, Spaces } from '@atproto/lex-space';
-import { type Bundle, NSID, type SpaceChange } from '@kinship/core';
+import { type Bundle, NSID } from '@kinship/core';
+import type { SpaceChange } from '@phonicfactory/bouncer-shared';
 import { describe, expect, it, vi } from 'vitest';
 import { type BouncerClient, BouncerError } from './bouncer-client';
 import { clearDevicePushToken, syncDevicePushToken } from './push';

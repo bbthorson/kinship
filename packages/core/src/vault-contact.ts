@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { DidSchema } from './invite';
+import { DidSchema } from './did';
 
 /** Someone's AT Protocol account. The DID is permanent; the handle can change and is for display. */
 export const LinkedAccountSchema = z.object({ did: DidSchema, handle: z.string().max(253) });

@@ -1,6 +1,11 @@
 # 0002: Phones register for changes; Kinship only relays the notice
 
-Status: accepted (2026-11-19, revised 2026-12-25, verified live on Bluesky mainnet 2026-12-28 — 10/10 pass, see below). Both broker and `apps/mobile` push registration (`registerDevice`/`unregisterDevice`) and background wake handling (`listChanges`/`ackChanges` via `expo-notifications` + `expo-task-manager`) are built; physical-device push verification waits on EAS/FCM credentials.
+Status: accepted (2026-11-19, revised 2026-12-25, verified live on Bluesky mainnet 2026-12-28 — 10/10 pass, see below). Both Bouncer and `apps/mobile` push registration (`registerDevice`/`unregisterDevice`) and background wake handling (`listChanges`/`ackChanges` via `expo-notifications` + `expo-task-manager`) are built; physical-device push verification waits on EAS/FCM credentials.
+
+> "The broker" here is now the shared Bouncer service (`https://bouncer.phonicfactory.com`). Kinship's own `apps/broker`,
+> and the `tools/spaces-bench` harness, were removed on 2026-12-30 (`38f8bb6`) and are in git history. The "Verified"
+> sections below are what was measured against that broker, under its old `app.kinship.broker.*` names. They haven't been
+> repeated against Bouncer.
 
 The first version had Kinship run a sync service and consume its Jetstream. That needed recipients'
 sessions on a server and passed contact records through it in plaintext. The published protocol
@@ -36,15 +41,16 @@ recipient's phone ──6. authorizeSpaceSync again, pull S──▶ issuer's PD
   a timer. Any notice, "expired" included, means "check this space", and step 6 registers again.
   The number of spaces therefore costs nothing while they're quiet.
 - **A push is a hint; the broker's list is the record.** The broker stores the change before it
-  answers the PDS. On open, the app calls `GET /xrpc/app.kinship.broker.listChanges`, pulls those spaces, then acks them.
+  answers the PDS. On open, the app calls `GET /xrpc/com.phonicfactory.bouncer.listChanges`, pulls those spaces, saves
+  what came back, then acks them. The broker forgets a change once it's acked.
 - **Each device registers separately**, so one device's pull never hides a change from another.
 - **Revoked recipients drop out.** Revoking deletes their watches, and the broker answers the next
   notice with a 400, which makes the PDS unregister it.
 
 | Broker route | Caller |
 |---|---|
-| `POST /xrpc/app.kinship.broker.watchSpaces`, `GET /xrpc/app.kinship.broker.listChanges`, `POST /xrpc/app.kinship.broker.ackChanges` | recipient's device, XRPC service auth or PDS `atproto-proxy` |
-| `POST /xrpc/app.kinship.broker.registerDevice`, `POST /xrpc/app.kinship.broker.unregisterDevice` | any user device, XRPC service auth or PDS `atproto-proxy` |
+| `POST /xrpc/com.phonicfactory.bouncer.watchSpaces`, `GET /xrpc/com.phonicfactory.bouncer.listChanges`, `POST /xrpc/com.phonicfactory.bouncer.ackChanges` | recipient's device, XRPC service auth or PDS `atproto-proxy` |
+| `POST /xrpc/com.phonicfactory.bouncer.registerDevice`, `POST /xrpc/com.phonicfactory.bouncer.unregisterDevice` | any user device, XRPC service auth or PDS `atproto-proxy` |
 | `/xrpc/com.atproto.space.confirmRegistration`, `/xrpc/com.atproto.space.notifySpaceUpdate` | issuer's PDS, notify token |
 
 ## Gaps
@@ -52,8 +58,7 @@ recipient's phone ──6. authorizeSpaceSync again, pull S──▶ issuer's PD
 - While a registration is active (the 10 minutes after a pull), delivery is best effort. A
   change missed then is not noticed until the one after it. The app should compare `spaceRev` when it
   next authorizes, and recheck every space occasionally (monthly, say).
-- Broker push dispatch (`apps/broker/src/push/`: pluggable FCM/APNs-shaped `PushProvider`, `ExpoPushProvider`,
-  and `NoopPushProvider`, backed by `0007_push_devices.sql`) and `apps/mobile` push registration and background wake
+- Bouncer's push dispatch and `apps/mobile` push registration and background wake
   handling (`src/spaces/push.ts`, `src/spaces/background-wake.ts`, `src/spaces/push-native.ts`, `src/spaces/provider.tsx`)
   are built. End-to-end delivery on a physical phone waits on EAS/FCM credentials (`google-services.json` / FCM v1 key).
   Until then, changes arrive when the app opens.

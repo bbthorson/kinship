@@ -1,5 +1,6 @@
 import type { AccountAgent } from '@atproto/lex-client';
-import { type PushPayload, PushPayloadSchema } from '@kinship/core';
+import { WatchableSpaceRefSchema } from '@kinship/core';
+import { type PushPayload, PushPayloadSchema } from '@phonicfactory/bouncer-shared';
 import { z } from 'zod';
 import type { BouncerClient } from './bouncer-client';
 import type { PullPendingChangesOptions, PullPendingChangesResult } from './sync-engine';
@@ -57,7 +58,8 @@ function collectCandidates(raw: unknown): unknown[] {
 export function extractPushPayload(raw: unknown): PushPayload | null {
   for (const candidate of collectCandidates(raw)) {
     const parsed = PushPayloadSchema.safeParse(candidate);
-    if (parsed.success) return parsed.data;
+    // Bouncer serves any app, so it doesn't know that a vault is never watched.
+    if (parsed.success && (parsed.data.kind !== 'change' || WatchableSpaceRefSchema.safeParse(parsed.data.spaceRef).success)) return parsed.data;
   }
   return null;
 }

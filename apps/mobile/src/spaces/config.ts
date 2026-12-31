@@ -49,8 +49,15 @@ function nonEmpty(value: string | undefined): string | undefined {
   return trimmed ? trimmed : undefined;
 }
 
+// Written out in full so Expo can replace them. It can't when `process.env` is passed around whole.
+const BUILD_ENV = {
+  EXPO_PUBLIC_BOUNCER_URL: process.env.EXPO_PUBLIC_BOUNCER_URL,
+  EXPO_PUBLIC_BOUNCER_DID: process.env.EXPO_PUBLIC_BOUNCER_DID,
+  EXPO_PUBLIC_BOUNCER_SERVICE_ID: process.env.EXPO_PUBLIC_BOUNCER_SERVICE_ID,
+};
+
 /** Resolves Bouncer endpoint configuration from `EXPO_PUBLIC_BOUNCER_*` env vars or defaults. */
-export function resolveBouncerConfig(env: Record<string, string | undefined> = process.env): BouncerConfig {
+export function resolveBouncerConfig(env: Record<string, string | undefined> = BUILD_ENV): BouncerConfig {
   const url = (nonEmpty(env.EXPO_PUBLIC_BOUNCER_URL) ?? DEFAULT_BOUNCER_URL).replace(/\/+$/, '');
   const did = nonEmpty(env.EXPO_PUBLIC_BOUNCER_DID) ?? DEFAULT_BOUNCER_DID;
   const serviceId = nonEmpty(env.EXPO_PUBLIC_BOUNCER_SERVICE_ID) ?? DEFAULT_BOUNCER_SERVICE_ID;

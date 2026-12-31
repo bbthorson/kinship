@@ -1,5 +1,6 @@
 import type { AccountAgent } from '@atproto/lex-client';
-import { DeviceIdSchema, LinkedAccountSchema } from '@kinship/core';
+import { LinkedAccountSchema } from '@kinship/core';
+import { DeviceIdSchema } from '@phonicfactory/bouncer-shared';
 import Constants from 'expo-constants';
 import * as Notifications from 'expo-notifications';
 import * as SecureStore from 'expo-secure-store';

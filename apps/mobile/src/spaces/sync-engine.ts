@@ -3,7 +3,6 @@ import { l } from '@atproto/lex-schema';
 import { managedspace, type NotifyRegistration, type NotifyRegistrationProvider, Spaces } from '@atproto/lex-space';
 import { isValidDid, type NsidString, type SpaceRefString } from '@atproto/syntax';
 import {
-  type AllowlistEntry,
   type Bundle,
   type CardChannelRecord,
   CardChannelRecordSchema,
@@ -16,9 +15,9 @@ import {
   parseSpaceRef,
   revokeBundle,
   type RevokeResult,
-  type SpaceChange,
 } from '@kinship/core';
 import type { DunbarEvent, InteractionKind } from '@kinship/dunbar';
+import type { AllowlistEntry, SpaceChange } from '@phonicfactory/bouncer-shared';
 import { z } from 'zod';
 import { type BouncerClient, BouncerError } from './bouncer-client';
 import { channelSpaceLex, contextSpaceLex } from './schemas';

@@ -6,6 +6,10 @@ live-PDS verification of 1-on-1 Spaces ([`decisions/0002-space-sync.md`](decisio
 [`decisions/0003-space-policy.md`](decisions/0003-space-policy.md)), the Model B+ scaling benchmark below, and stable
 Spaces support in `@atproto/pds` and `org.atgrp`.
 
+> "The broker" is the shared Bouncer service, so its tables, methods and access checks would be built in that repo. The
+> benchmark in § 6 was run against Kinship's former `apps/broker`, with a harness that's now only in git history (before
+> `38f8bb6`).
+
 Architectural rationale lives in [`decisions/0015-atmosphere-groups-and-web.md`](decisions/0015-atmosphere-groups-and-web.md)
 and business context in [`strategy.md`](strategy.md).
 
@@ -18,9 +22,9 @@ Four surfaces keep personal vault encryption, zero-PII brokering, static marketi
 | Surface | Runtime | Owns | Explicitly does NOT own |
 | --- | --- | --- | --- |
 | **`apps/site`** (existing) | Static Cloudflare Worker | Marketing page, waitlist, `/privacy`, and mobile `/oauth-client-metadata.json` | Authenticated sessions, billing, group state, or contact cards |
-| **`apps/broker`** (existing, extended) | Cloudflare Worker + D1 | Zero-PII access control: DIDs, opaque space refs, role slugs, hashed invite tokens, watches, and encrypted/scoped group session refs. Evaluates `com.atproto.managedspace.checkAccess` locally against D1 with zero external network calls on the hot path | Phone numbers, emails, addresses, notes, or decrypted directory records |
+| **Bouncer** (existing shared service, its own repo, extended) | Cloudflare Worker + D1 | Zero-PII access control: DIDs, opaque space refs, role slugs, hashed invite tokens, watches, and encrypted/scoped group session refs. Evaluates `com.atproto.managedspace.checkAccess` locally against D1 with zero external network calls on the hot path | Phone numbers, emails, addresses, notes, or decrypted directory records |
 | **`apps/web`** (new, separate origin e.g. `groups.<domain>`) | Cloudflare Worker + Hono | Confidential ATProto OAuth client (`private_key_jwt` + DPoP + `HttpOnly` session cookie); group admin console, billing, turnkey `group-host` management, zero-install `/join/:token`, limited Channel/Context card authoring, read-only web directory view, and `.vcf` snapshot download | Mobile E2EE Private Vault (`space:app.kinship.space.vault` is **never** requested), private notes, rings, grounds, or talk log |
-| **Managed hosts** (optional convenience, separate from broker) | [`bluesky-social/group-host`](https://github.com/bluesky-social/group-host) (Rust) and, in Phase B, invite-only `@atproto/pds` ("Quiet PDS") | Turnkey club spin-up (group DIDs, wildcard/custom handles, backups, steward PLC recovery keys) and Phase B email/passkey personal accounts gated strictly to valid active group invites | Proprietary lock-in: `apps/web` and `apps/broker` work identically with any external `org.atgrp` host |
+| **Managed hosts** (optional convenience, separate from broker) | [`bluesky-social/group-host`](https://github.com/bluesky-social/group-host) (Rust) and, in Phase B, invite-only `@atproto/pds` ("Quiet PDS") | Turnkey club spin-up (group DIDs, wildcard/custom handles, backups, steward PLC recovery keys) and Phase B email/passkey personal accounts gated strictly to valid active group invites | Proprietary lock-in: `apps/web` and Bouncer work identically with any external `org.atgrp` host |
 
 *Naming rule:* Do **not** call `apps/web` `entryway`. In AT Protocol (`bsky.social`, `atproto-entryway`), Entryway specifically means an account service and OAuth authorization server fronting a PDS fleet.
 
@@ -47,7 +51,7 @@ Four surfaces keep personal vault encryption, zero-PII brokering, static marketi
 ### Draft `packages/core/src/nsid.ts` additions
 
 - `NSID`: `spaceDirectory`, `directoryEntry`, `directoryTemplate`.
-- `BROKER_METHOD`: `connectGroup`, `disconnectGroup`, `grantGroup`, `revokeGroup`, `listGroupGrants`, `listRolePointers`, `createGroupInvite`, `redeemGroupInvite`.
+- Bouncer methods (in `@phonicfactory/bouncer-shared`, not here): `connectGroup`, `disconnectGroup`, `grantGroup`, `revokeGroup`, `listGroupGrants`, `listRolePointers`, `createGroupInvite`, `redeemGroupInvite`.
 
 ### Grant Ledger extension (`packages/core/src/grant-ledger.ts`)
 
@@ -61,7 +65,7 @@ Extend [`GrantEntry`](../packages/core/src/grant-ledger.ts) (or add a companion 
 
 ## 3. Broker data model & access-check semantics
 
-### Draft migration: `apps/broker/migrations/0007_groups.sql`
+### Draft migration: a Bouncer migration
 
 All tables remain strictly zero contact PII and Zod-validated on every read per `CLAUDE.md`:
 
@@ -122,8 +126,8 @@ CREATE TABLE group_invites (
 
 ### Inspection & escape hatch
 
-- Keep `GET /xrpc/app.kinship.broker.listAllowlist` for direct 1-on-1 grants.
-- Add `GET /xrpc/app.kinship.broker.listGroupGrants` so mobile and web "who can see this" screens and `memberspace` migration flows display both direct and group grants.
+- Keep `GET /xrpc/com.phonicfactory.bouncer.listAllowlist` for direct 1-on-1 grants.
+- Add `GET /xrpc/com.phonicfactory.bouncer.listGroupGrants` so mobile and web "who can see this" screens and `memberspace` migration flows display both direct and group grants.
 
 ---
 
@@ -154,7 +158,7 @@ CREATE TABLE group_invites (
 
 2. **Member `/join/:token` (target ≤ 60 seconds)**
    - *Phase A:* Sign in with an existing ATProto handle (`bsky.social` or any Spaces PDS) requesting only:
-     `space:app.kinship.space.channel`, `space:app.kinship.space.context`, `space:org.atgrp.members`, `space:app.kinship.space.directory`, and `rpc:app.kinship.broker.grantGroup?aud=<brokerDid>` (never `space:app.kinship.space.vault`).
+     `space:app.kinship.space.channel`, `space:app.kinship.space.context`, `space:org.atgrp.members`, `space:app.kinship.space.directory`, and `rpc:com.phonicfactory.bouncer.grantGroup?aud=<brokerDid>` (never `space:app.kinship.space.vault`).
    - Review the group's `about` card and advisory template; pick existing personal Channel spaces (single source of truth) or create 1–2 atomic Channel spaces on the member's PDS with `managedspace.policy` naming the broker.
    - Submit: writes `org.atgrp.confirmation` (or `org.atgrp.requestJoin`), registers `group_grants` on the broker, and writes the zero-PII `app.kinship.directory.entry` pointer record.
    - Confirmation screen renders the read-only directory plus Android/iOS install links for live OS Contacts sync.
@@ -172,7 +176,7 @@ CREATE TABLE group_invites (
 - Lives inside `apps/mobile` (Expo), reusing `@kinship/core`, `@kinship/dunbar`, and `@kinship/garden`.
 - **One-way OS sync only:** pushes live synced ATProto Spaces into a dedicated iOS Contacts group via `expo-contacts` plus iOS 18 `ContactAccessButton` / `presentAccessPicker()` (preserving PRD § 3.2 split ownership—never bidirectional).
 - **Zero-PII preservation:** client-side sync eliminates the need for a server-side CardDAV bridge that would decrypt or assemble plaintext contact rosters on Kinship servers.
-- **Refresh path:** APNs silent push via `ChangePusher` in `apps/broker/src/app.ts`, backed by `GET /xrpc/app.kinship.broker.listChanges` catch-up on app open (same contract as Android, [`decisions/0002-space-sync.md`](decisions/0002-space-sync.md)).
+- **Refresh path:** APNs silent push via Bouncer, backed by `GET /xrpc/com.phonicfactory.bouncer.listChanges` catch-up on app open (same contract as Android, [`decisions/0002-space-sync.md`](decisions/0002-space-sync.md)).
 
 ---
 
@@ -222,6 +226,6 @@ All 4 suites passed with **0 errors**:
 | Milestone | Scope | Exit criteria |
 | --- | --- | --- |
 | **0 — Gates first** | Settle final brand/NSID/broker DID; run Section 6 benchmark harness; wire 1-on-1 Spaces in `apps/mobile` (`@atproto/lex-space`) plus push (`IssuerNotifier` / `ChangePusher`) | Naming locked; `0002`/`0003` and `M × K` scaling decision recorded in `open-questions.md` |
-| **1 — v1 (Host-agnostic, Phase A)** | Add `app.kinship.space.directory` lexicons; extend `packages/core` `nsid.ts` + Grant Ledger; `apps/broker` `0007_groups.sql` + `checkAccess` join + `group-grants`; `apps/web` (connect existing `org.atgrp` group, `/join/:token`, limited card editor, read-only directory); iOS Contacts sync in `apps/mobile` | Real ATProto-native club joins via browser and syncs live contacts to Android + iOS with zero contact PII in broker D1 |
+| **1 — v1 (Host-agnostic, Phase A)** | Add `app.kinship.space.directory` lexicons; extend `packages/core` `nsid.ts` + Grant Ledger; Bouncer group tables + `checkAccess` join + `group-grants`; `apps/web` (connect existing `org.atgrp` group, `/join/:token`, limited card editor, read-only directory); iOS Contacts sync in `apps/mobile` | Real ATProto-native club joins via browser and syncs live contacts to Android + iOS with zero contact PII in broker D1 |
 | **2 — v2 (Turnkey hosting & billing)** | Managed `bluesky-social/group-host` spin-up, custom handles, steward PLC recovery-key checklist, paid group billing, annual "are your details still current?" verification nudges, officer-handoff checklist, consented CSV/vCard export | Non-technical club creates a group in < 60 s and can migrate its DID off Kinship's host cleanly |
 | **3 — v3 (Mainstream onboarding at stable Spaces PDS)** | Invite-only Quiet PDS (email/passkey, contacts-sized blob quota, free retention if a club cancels, 1-click migration out); revisit deferred directory-hygiene / cohesion insights ([`strategy.md`](strategy.md) § 6) | Non-ATProto club members join in one flow with no Bluesky detour and zero guest PII database |

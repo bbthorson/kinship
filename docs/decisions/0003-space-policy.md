@@ -2,10 +2,15 @@
 
 Status: accepted (2026-11-19, revised 2026-12-25, verified live on Bluesky mainnet 2026-12-28 via `0002-space-sync.md`). Built in the broker, including composable `pair` and `ring` policies for sibling apps without exposing PII.
 
+> "The broker" here is now the shared Bouncer service (`https://bouncer.phonicfactory.com`). Kinship's own `apps/broker`,
+> and the `tools/spaces-bench` harness, were removed on 2026-12-30 (`38f8bb6`) and are in git history. The "Verified"
+> sections below are what was measured against that broker, under its old `app.kinship.broker.*` names. They haven't been
+> repeated against Bouncer.
+
 | Space | Policy |
 |---|---|
 | Vault (`skey: self`) | `com.atproto.personalspace.policy` |
-| Channel, context | `com.atproto.managedspace.policy`, `managingApp: <broker DID>#kinship_broker` |
+| Channel, context | `com.atproto.managedspace.policy`, `managingApp: <broker DID>#bouncer` |
 
 The first version chose member spaces, for two reasons that no longer hold:
 
@@ -30,7 +35,7 @@ to these spaces and the PDS never asks about the issuer.
 Revoking also stops that person redeeming any earlier auto link that includes a revoked space. A link made
 afterwards works, since the issuer chose to share again, and a manual link still asks the issuer.
 
-- **Listing access** uses `GET /xrpc/app.kinship.broker.listAllowlist`, scoped to the
+- **Listing access** uses `GET /xrpc/com.phonicfactory.bouncer.listAllowlist`, scoped to the
   authenticated issuer. Optional `space` and `did` query parameters filter the list; results are
   ordered by `(spaceRef, did)` and cursor-paginated up to 100 entries per page (matching
   `com.atproto.memberspace.putMembers`).
@@ -57,7 +62,7 @@ can switch a space to `memberspace` and add its members, and existing links keep
 
 ## Still open
 
-- Listing the allowlist (`GET /xrpc/app.kinship.broker.listAllowlist`) is built in the broker; the phone still needs the
+- Listing the allowlist (`GET /xrpc/com.phonicfactory.bouncer.listAllowlist`) is built in the broker; the phone still needs the
   "who can see this" screen and the `memberspace` migration flow once it talks to Spaces.
 
 ## Verified 2026-12-27 (`tools/spaces-bench`)
@@ -69,4 +74,5 @@ Verified end-to-end against real local `@atproto/pds@0.7.3` instances and `apps/
 - `POST /xrpc/app.kinship.broker.revoke` causes subsequent `authorizeSpaceSync` calls to fail with `SpaceNotFound` (`400`) and
   immediately removes the denied active notify registration on the PDS.
 - Verified live on Bluesky mainnet (2026-12-28) against `apps/broker` deployed temporarily on Cloudflare Workers + D1 (`shiitake.us-east` ↔ `phellinus.us-west`, see `0002-space-sync.md` for full details): `checkAccess` (`200`), revocation → `400 SpaceNotFound`, and post-revoke notice cleanup all passed.
-- Sibling apps can also register composable `pair` (`peerDid`) or `ring` (`support` / `sympathy` / `affinity` / `clan`) policies via `putSpacePolicy` / `deleteSpacePolicy` / `listSpacePolicies` and `syncRingMembers`, evaluated by `com.atproto.managedspace.checkAccess` without exposing contact names, notes, or PII.
+- Kinship itself sends no ring lists (removed 2026-12-31): the app tells people only they can see their rings, so sharing them
+  would have to be a choice. Sibling apps can also register composable `pair` (`peerDid`) or `ring` (`support` / `sympathy` / `affinity` / `clan`) policies via `putSpacePolicy` / `deleteSpacePolicy` / `listSpacePolicies` and `syncRingMembers`, evaluated by `com.atproto.managedspace.checkAccess` without exposing contact names, notes, or PII.

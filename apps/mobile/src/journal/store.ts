@@ -1,5 +1,6 @@
-import { DeviceIdSchema, type VaultContact, VaultContactSchema, type VaultGround, VaultGroundSchema } from '@kinship/core';
+import { type VaultContact, VaultContactSchema, type VaultGround, VaultGroundSchema } from '@kinship/core';
 import { type DunbarEvent, DunbarEventSchema, type StoredEvent, StoredEventSchema } from '@kinship/dunbar';
+import { DeviceIdSchema } from '@phonicfactory/bouncer-shared';
 import { z } from 'zod';
 import { type ReachedOut, ReachedOutSchema } from '../follow-up/follow-up';
 
