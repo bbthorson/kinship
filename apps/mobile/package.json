@@ -17,7 +17,7 @@
     "@atproto/oauth-client-expo": "^0.3.2",
     "@atproto/syntax": "^0.8.0",
     "@phonicfactory/bouncer-client": "^0.1.0",
-    "@phonicfactory/bouncer-shared": "^0.1.0",
+    "@phonicfactory/bouncer-shared": "^0.1.1",
     "@expo-google-fonts/figtree": "^0.4.1",
     "@kinship/core": "*",
     "@kinship/dunbar": "*",
